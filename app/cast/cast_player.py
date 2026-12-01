@@ -22,6 +22,7 @@ import pychromecast
 
 from app.models import Audiobook
 from app.utils import logger, get_lan_ip
+from app.utils.chapters import chapter_offset, is_embedded_chapter
 
 # Same Windows-drive-path detection as vlc_player.py (a "C:\..." style path
 # isn't a URL scheme, it just looks like one).
@@ -84,6 +85,9 @@ class CastPlayer:
         self._update_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._ended_notified = False
+        # Media URL currently loaded on the device - another chapter
+        # embedded in the same file (m4b) is reached with a seek instead.
+        self._loaded_media_url: Optional[str] = None
 
     # --- Connection management (not part of VLCPlayer's interface - called
     # directly by PlayerService when the user picks/leaves a cast device) ---
@@ -120,6 +124,7 @@ class CastPlayer:
         self._device_name = None
         self._current_audiobook = None
         self._current_chapter = None
+        self._loaded_media_url = None
 
     @property
     def is_connected(self) -> bool:
@@ -144,6 +149,8 @@ class CastPlayer:
 
         media_url = self._resolve_media_url(audio_file)
         content_type = self._guess_content_type(audio_file)
+        offset = chapter_offset(chapter)
+        same_media = self._loaded_media_url == media_url
 
         with self._lock:
             self._current_audiobook = audiobook
@@ -155,16 +162,23 @@ class CastPlayer:
 
         try:
             mc = self._cast.media_controller
+            if same_media and mc.status and not mc.status.player_is_idle:
+                mc.seek(offset + start_position)
+                if mc.status.player_is_paused:
+                    mc.play()
+                logger.info(f"Casting: {audiobook.title} - {chapter.get('title')} (same file) -> {self._device_name}")
+                return True
             mc.play_media(
                 media_url,
                 content_type,
                 title=chapter.get("title") or audiobook.title,
-                current_time=start_position or None,
+                current_time=(offset + start_position) or None,
                 autoplay=True,
                 stream_type="BUFFERED",
                 metadata={"metadataType": 3, "subtitle": audiobook.title}  # 3 = MusicTrackMediaMetadata
             )
             mc.block_until_active(timeout=10)
+            self._loaded_media_url = media_url
             logger.info(f"Casting: {audiobook.title} - {chapter.get('title')} -> {self._device_name}")
             return True
         except Exception as e:
@@ -221,6 +235,7 @@ class CastPlayer:
             self._cast.media_controller.stop()
             self._current_audiobook = None
             self._current_chapter = None
+            self._loaded_media_url = None
             return True
         except Exception as e:
             logger.exception(f"Failed to stop cast: {e}")
@@ -230,7 +245,7 @@ class CastPlayer:
         if not self._cast:
             return False
         try:
-            self._cast.media_controller.seek(position)
+            self._cast.media_controller.seek(chapter_offset(self._current_chapter) + position)
             self._position = position
             return True
         except Exception as e:
@@ -324,6 +339,13 @@ class CastPlayer:
     # Chromecast doesn't push continuous position updates, so this polls
     # its status instead) ---
 
+    def _next_chapter_shares_file(self) -> bool:
+        chapters = (self._current_audiobook.chapters if self._current_audiobook else None) or []
+        next_index = self._current_chapter_index + 1
+        if not self._current_chapter or next_index >= len(chapters):
+            return False
+        return chapters[next_index].get("audio_file") == self._current_chapter.get("audio_file")
+
     def _start_update_thread(self):
         self._stop_update_thread = False
         self._update_thread = threading.Thread(target=self._position_update_loop, daemon=True)
@@ -335,14 +357,36 @@ class CastPlayer:
                 if self._cast:
                     status = self._cast.media_controller.status
                     if status and status.player_is_playing:
-                        self._position = status.adjusted_current_time or status.current_time or self._position
-                        self._duration = status.duration or self._duration
-                        self._ended_notified = False
+                        chapter = self._current_chapter
+                        embedded = bool(chapter) and is_embedded_chapter(chapter)
+                        absolute = status.adjusted_current_time or status.current_time
+                        if absolute is not None:
+                            self._position = max(0.0, absolute - chapter_offset(chapter))
+                        if embedded:
+                            self._duration = float(chapter.get("duration") or 0.0)
+                        else:
+                            self._duration = status.duration or self._duration
                         if self._on_position_change:
                             try:
                                 self._on_position_change(self._position)
                             except Exception as e:
                                 logger.exception(f"Cast position callback error: {e}")
+                        # Embedded chapter ending mid-file (see VLCPlayer's
+                        # position loop) - only when the next chapter is in
+                        # the same file, otherwise the file's own FINISHED
+                        # below is the chapter end.
+                        if (
+                            embedded and absolute is not None
+                            and not self._ended_notified
+                            and absolute >= float(chapter["end"])
+                            and self._next_chapter_shares_file()
+                        ):
+                            self._ended_notified = True
+                            if self._on_playback_end:
+                                try:
+                                    self._on_playback_end()
+                                except Exception as e:
+                                    logger.exception(f"Cast playback end callback error: {e}")
                     elif status and status.player_is_idle and status.idle_reason == "FINISHED" and not self._ended_notified:
                         self._ended_notified = True
                         if self._on_playback_end:

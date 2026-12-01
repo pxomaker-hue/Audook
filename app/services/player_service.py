@@ -6,6 +6,7 @@ import functools
 import threading
 import time
 from typing import Optional, Callable, List, Dict
+from pathlib import Path
 from app.player import active_output as player, progress_manager
 from app.cast.cast_player import cast_player, discover_devices as discover_cast_devices
 from app.models import Audiobook
@@ -462,12 +463,22 @@ class PlayerService:
                     raise ValueError("Book not found or has no chapters")
 
                 cleaned_count = 0
+                # Chapters embedded in one file (m4b) share their source -
+                # clean it once and point every one of them at that copy
+                # (same timeline, so their start/end offsets still apply).
+                cleaned_sources: Dict[str, Optional[Path]] = {}
                 for index, chapter in enumerate(audiobook.chapters):
                     source = chapter.get("audio_file")
                     if not source:
                         continue
-                    output_path = get_cache_path(book_id, f"clean_{index}")
-                    if noise_reduction.clean_audio_file(source, output_path):
+                    if source in cleaned_sources:
+                        output_path = cleaned_sources[source]
+                        ok = output_path is not None
+                    else:
+                        output_path = get_cache_path(book_id, f"clean_{index}")
+                        ok = noise_reduction.clean_audio_file(source, output_path)
+                        cleaned_sources[source] = output_path if ok else None
+                    if ok:
                         cleaned_count += 1
                         clean_session = get_session()
                         try:

@@ -25,6 +25,7 @@ WINDOWS_DRIVE_PATH = re.compile(r'^[a-zA-Z]:[\\/]')
 
 from app.models import Audiobook
 from app.utils import logger, format_duration
+from app.utils.chapters import chapter_offset, is_embedded_chapter
 
 # Timeout (seconds) for validating that an audio source is reachable before
 # handing it to libvlc. Network sources that hang or refuse to connect have
@@ -58,6 +59,12 @@ class VLCPlayer:
         self._current_audiobook: Optional[Audiobook] = None
         self._current_chapter: Optional[Dict[str, Any]] = None
         self._current_chapter_index: int = 0
+        # Audio file currently loaded in libvlc - lets a chapter embedded in
+        # that same file (m4b) be reached with a seek instead of a reload.
+        self._loaded_audio_file: Optional[str] = None
+        # Set once the end of an embedded chapter has been reported, so the
+        # position loop doesn't re-fire it every tick until the next play().
+        self._chapter_end_notified: bool = False
         self._is_playing: bool = False
         self._is_paused: bool = False
         self._volume: float = 80  # 0-100
@@ -127,14 +134,38 @@ class VLCPlayer:
                             time_ms = media_player.get_time()
 
                     if is_playing and length_ms > 0 and time_ms >= 0:
-                        self._position = time_ms / 1000.0
-                        self._duration = length_ms / 1000.0
+                        chapter = self._current_chapter
+                        offset = chapter_offset(chapter)
+                        self._position = max(0.0, time_ms / 1000.0 - offset)
+                        if chapter and is_embedded_chapter(chapter):
+                            self._duration = float(chapter.get("duration") or 0.0)
+                        else:
+                            self._duration = length_ms / 1000.0
 
                         if self._on_position_change:
                             try:
                                 self._on_position_change(self._position)
                             except Exception as e:
                                 logger.exception(f"Position callback error: {e}")
+
+                        # An embedded chapter ends in the middle of the
+                        # file: libvlc keeps playing, so report the chapter
+                        # end ourselves. Only when the next chapter is in the
+                        # same file - otherwise the file's own end (Ended
+                        # below) is the chapter end, and firing here too
+                        # would skip a chapter.
+                        if (
+                            chapter and is_embedded_chapter(chapter)
+                            and not self._chapter_end_notified
+                            and time_ms / 1000.0 >= float(chapter["end"])
+                            and self._next_chapter_shares_file()
+                        ):
+                            self._chapter_end_notified = True
+                            if self._on_playback_end:
+                                try:
+                                    self._on_playback_end()
+                                except Exception as e:
+                                    logger.exception(f"Playback end callback error: {e}")
 
                     elif not is_playing and state == vlc.State.Ended:
                         # Reset before notifying: if the callback starts the
@@ -151,6 +182,13 @@ class VLCPlayer:
                     logger.exception(f"Error updating position: {e}")
 
             time.sleep(0.5)
+
+    def _next_chapter_shares_file(self) -> bool:
+        chapters = (self._current_audiobook.chapters if self._current_audiobook else None) or []
+        next_index = self._current_chapter_index + 1
+        if not self._current_chapter or next_index >= len(chapters):
+            return False
+        return chapters[next_index].get("audio_file") == self._current_chapter.get("audio_file")
 
     def _is_source_reachable(self, audio_file: str) -> bool:
         """
@@ -232,6 +270,35 @@ class VLCPlayer:
                 logger.error("No audio file path in chapter")
                 return False
 
+            offset = chapter_offset(chapter)
+
+            # Same file already loaded (another chapter embedded in the same
+            # m4b): just move within it - no reload, no gap.
+            with self._lock:
+                if self._is_playing and self._loaded_audio_file == audio_file:
+                    self._current_audiobook = audiobook
+                    self._current_chapter = chapter
+                    self._current_chapter_index = chapter.get("index", 0)
+                    self._position = start_position
+                    self._duration = float(chapter.get("duration") or 0.0)
+                    self._chapter_end_notified = False
+                    media_player = self.player.get_media_player()
+                    media_player.set_time(int((offset + start_position) * 1000))
+                    if self._is_paused:
+                        self.player.pause()
+                        self._is_paused = False
+                    switched_in_place = True
+                else:
+                    switched_in_place = False
+            if switched_in_place:
+                logger.info(f"Playing: {audiobook.title} - {chapter.get('title')} (same file)")
+                if self._on_playback_start:
+                    try:
+                        self._on_playback_start()
+                    except Exception as e:
+                        logger.exception(f"Playback start callback error: {e}")
+                return True
+
             if not self._is_source_reachable(audio_file):
                 return False
 
@@ -247,7 +314,8 @@ class VLCPlayer:
                 self._current_chapter = chapter
                 self._current_chapter_index = chapter.get("index", 0)
                 self._position = start_position
-                self._duration = 0.0
+                self._duration = float(chapter.get("duration") or 0.0) if is_embedded_chapter(chapter) else 0.0
+                self._chapter_end_notified = False
 
                 # Create VLC media
                 media = self.instance.media_new(audio_file)
@@ -273,6 +341,7 @@ class VLCPlayer:
                 self.media_list = self.instance.media_list_new()
                 self.media_list.add_media(media)
                 self.player.set_media_list(self.media_list)
+                self._loaded_audio_file = audio_file
 
                 # Set volume and speed
                 media_player = self.player.get_media_player()
@@ -286,9 +355,10 @@ class VLCPlayer:
                 self._is_paused = False
                 self._last_position_update = time.time()
 
-                # Seek to start position if specified
-                if start_position > 0:
-                    media_player.set_time(int(start_position * 1000))
+                # Seek to start position if specified (plus the chapter's
+                # own offset when it's embedded in a larger file)
+                if offset + start_position > 0:
+                    media_player.set_time(int((offset + start_position) * 1000))
 
             logger.info(f"Playing: {audiobook.title} - {chapter.get('title')}")
 
@@ -359,6 +429,7 @@ class VLCPlayer:
                     self._is_playing = False
                     self._is_paused = False
                     self.media_list = self.instance.media_list_new()
+                    self._loaded_audio_file = None
                 else:
                     return False
 
@@ -381,7 +452,8 @@ class VLCPlayer:
                 if self._is_playing:
                     # Clamp position to valid range
                     position = max(0.0, min(position, self._duration))
-                    self.player.get_media_player().set_time(int(position * 1000))
+                    offset = chapter_offset(self._current_chapter)
+                    self.player.get_media_player().set_time(int((offset + position) * 1000))
                     self._position = position
                     return True
         except Exception as e:
@@ -477,6 +549,9 @@ class VLCPlayer:
             self._compressor_preset = preset
             if self._current_audiobook and self._current_chapter:
                 was_paused = self._is_paused
+                # Force a real reload - play() would otherwise just seek
+                # within the already-loaded file (embedded chapters).
+                self._loaded_audio_file = None
                 self.play(self._current_audiobook, self._current_chapter, self._position)
                 if was_paused:
                     self.pause()

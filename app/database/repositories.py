@@ -13,6 +13,7 @@ from app.database.models import (
     SyncLog, Device, Bookmark, AppSettings, EqualizerPreset, Collection
 )
 from app.utils import logger
+from app.utils.chapters import chapters_layout_changed, remap_position
 
 # Sentinel for optional repository params where None is a valid value to set
 # (e.g. "clear this field") and must be distinguishable from "not provided".
@@ -140,7 +141,10 @@ class BookRepository(BaseRepository):
         if "description" not in overrides:
             book.description = description
         book.duration = duration
+        old_chapters = list(book.chapters or [])
         book.chapters = chapters or []
+        if old_chapters and chapters_layout_changed(old_chapters, book.chapters):
+            self._remap_saved_positions(book_id, old_chapters, book.chapters)
         if "cover_url" not in overrides:
             book.cover_url = cover_url
 
@@ -161,6 +165,23 @@ class BookRepository(BaseRepository):
 
         self.session.commit()
         return book
+
+    def _remap_saved_positions(self, book_id: str, old_chapters: List[Dict[str, Any]],
+                               new_chapters: List[Dict[str, Any]]):
+        """The chapter layout changed under existing progress/bookmarks (e.g.
+        a single-file m4b rescanned with its embedded chapters expanded):
+        move each saved (chapter_index, position) to the same spot in the
+        audio under the new layout. Committed together with the book."""
+        progress = self.session.query(ReadingProgress).filter_by(book_id=book_id).first()
+        if progress:
+            progress.current_chapter_index, progress.position_seconds = remap_position(
+                old_chapters, new_chapters, progress.current_chapter_index or 0, progress.position_seconds or 0.0
+            )
+        for bookmark in self.session.query(Bookmark).filter_by(book_id=book_id).all():
+            bookmark.chapter_index, bookmark.position_seconds = remap_position(
+                old_chapters, new_chapters, bookmark.chapter_index or 0, bookmark.position_seconds or 0.0
+            )
+        logger.info(f"Chapter layout changed for {book_id}: saved positions remapped")
 
     def update_fields(self, book_id: str, fields: Dict[str, Any], lock: bool = True) -> Optional[Book]:
         """Manually update specific fields on a book, optionally locking them

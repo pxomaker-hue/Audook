@@ -198,6 +198,21 @@ function stopProgressPushLoop() {
   }
 }
 
+// A chapter embedded in a larger file (m4b) carries its own start/end in
+// that file (see app/utils/chapters.py) - passed on so the native player
+// only plays that range. Whole-file chapters have no `end`.
+export function buildPlaylistEntry(chapter: any, bookTitle: string) {
+  const entry: { url: string; title: string; startMs?: number; endMs?: number } = {
+    url: withApiToken(`${getApiBase()}/cast/local-audio?path=${encodeURIComponent(chapter.audio_file)}`),
+    title: chapter.title || bookTitle
+  };
+  if (typeof chapter.end === 'number') {
+    entry.startMs = Math.round((chapter.start || 0) * 1000);
+    entry.endMs = Math.round(chapter.end * 1000);
+  }
+  return entry;
+}
+
 // The whole book's chapters are sent to the native side as one playlist -
 // see AudookPlayer.ts/AudookPlayerPlugin.kt - so ExoPlayer can advance
 // through every chapter entirely on its own from here on. Chapter
@@ -210,10 +225,7 @@ async function play(book: any, chapterIndex?: number, positionSeconds?: number) 
   const chapters = book.chapters || [];
   if (!chapters.length) return;
 
-  const playlist = chapters.map((chapter: any) => ({
-    url: withApiToken(`${getApiBase()}/cast/local-audio?path=${encodeURIComponent(chapter.audio_file)}`),
-    title: chapter.title || book.title
-  }));
+  const playlist = chapters.map((chapter: any) => buildPlaylistEntry(chapter, book.title));
 
   setState({
     currentBook: book,

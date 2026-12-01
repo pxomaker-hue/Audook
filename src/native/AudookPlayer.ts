@@ -9,7 +9,9 @@ export interface AudookPlayerPlugin {
   // in the background/screen off, silently stopping playback at every
   // chapter boundary.
   play(options: {
-    chapters: { url: string; title: string }[];
+    // startMs/endMs: only for a chapter embedded in a larger file (m4b) -
+    // the time range to play in that file.
+    chapters: { url: string; title: string; startMs?: number; endMs?: number }[];
     startIndex: number;
     cover?: string;
     positionMs?: number;

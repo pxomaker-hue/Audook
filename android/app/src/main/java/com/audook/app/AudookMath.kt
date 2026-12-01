@@ -30,4 +30,15 @@ object AudookMath {
         if (gainDb >= 0f) return 1f
         return 10.0.pow(gainDb / 20.0).toFloat().coerceIn(0f, 1f)
     }
+
+    /** Position inside a chapter that starts [chapterStartMs] into its file; never negative. */
+    fun clipRelativeMs(absoluteMs: Long, chapterStartMs: Long): Long = maxOf(0L, absoluteMs - chapterStartMs)
+
+    /**
+     * Whether a chapter embedded in a larger file (m4b) has been played through, given the
+     * position in the whole file. Only true when the next chapter is in the same file: at a
+     * file's own end, the player's normal end-of-media handling already moves on.
+     */
+    fun embeddedChapterEnded(absoluteMs: Long, chapterEndMs: Long?, nextChapterSharesFile: Boolean): Boolean =
+        chapterEndMs != null && nextChapterSharesFile && absoluteMs >= chapterEndMs
 }
