@@ -1,1 +1,1 @@
-Corrige le démarrage de l'application Windows : en 1.0.4, le serveur intégré ne se lançait pas (« Serveur non disponible »).
+Chapitres des fichiers m4b : lus, affichés et navigables sur PC, Chromecast et Android. Relancez un scan de la bibliothèque pour les livres déjà présents.
