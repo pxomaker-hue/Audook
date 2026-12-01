@@ -36,3 +36,20 @@ it('leaves the URLs untouched without a token', async () => {
   const { chapters } = mockPlay.mock.calls[0][0];
   expect(chapters[0].url).toBe('http://nas:5000/api/cast/local-audio?path=%2Fbooks%2Fa%20b.m4b');
 });
+
+it('passes the time range of chapters embedded in one m4b file', async () => {
+  setApiToken('');
+  const m4b = {
+    id: 'b2', title: 'Book', chapters: [
+      { title: 'Un', audio_file: '/books/a.m4b', duration: 61.5, start: 0, end: 61.5 },
+      { title: 'Deux', audio_file: '/books/a.m4b', duration: 40, start: 61.5, end: 101.5 },
+      { title: 'Fichier', audio_file: '/books/b.mp3', duration: 30, start: 0 }
+    ]
+  };
+  await mobilePlayerStore.play(m4b);
+  const { chapters } = mockPlay.mock.calls[mockPlay.mock.calls.length - 1][0];
+  expect(chapters[0]).toMatchObject({ startMs: 0, endMs: 61500 });
+  expect(chapters[1]).toMatchObject({ startMs: 61500, endMs: 101500 });
+  expect(chapters[2].startMs).toBeUndefined();
+  expect(chapters[2].endMs).toBeUndefined();
+});

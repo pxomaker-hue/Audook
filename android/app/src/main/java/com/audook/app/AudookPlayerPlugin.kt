@@ -136,6 +136,19 @@ class AudookPlayerPlugin : Plugin() {
     // we need it to resume local playback.
     private var lastSeenCastPositionMs: Long = 0L
 
+    // Per playlist entry: URL and, for a chapter embedded in a larger file
+    // (m4b), its time range in that file. Locally ExoPlayer's
+    // ClippingConfiguration handles the range on its own; the cast device
+    // plays the whole file, so positions sent to / read from it are shifted
+    // by the chapter start here, and an embedded chapter's end is detected
+    // from the polled position (see emitPosition).
+    private var chapterUrls: List<String> = emptyList()
+    private var chapterStartsMs: List<Long> = emptyList()
+    private var chapterEndsMs: List<Long?> = emptyList()
+    // URL currently loaded on the cast device - another chapter of the same
+    // file is reached with a seek instead of a reload.
+    private var castLoadedUrl: String? = null
+
     override fun load() {
         val sessionToken = SessionToken(
             context,
@@ -180,6 +193,7 @@ class AudookPlayerPlugin : Plugin() {
                         val c = controller ?: return@post
                         c.pause()
                         lastSeenCastPositionMs = c.currentPosition
+                        castLoadedUrl = null
                         loadCurrentChapterOnCast(c.currentPosition)
                     }
                 } else {
@@ -192,7 +206,12 @@ class AudookPlayerPlugin : Plugin() {
                     // cast session started) while the UI still thinks it's
                     // playing, frozen at the stale 0:00 it never left.
                     val freshMs = castManager.getPositionMs()
-                    val resumeMs = if (freshMs > 0) freshMs else lastSeenCastPositionMs
+                    val resumeMs = if (freshMs > 0) {
+                        AudookMath.clipRelativeMs(freshMs, currentChapterStartMs())
+                    } else {
+                        lastSeenCastPositionMs
+                    }
+                    castLoadedUrl = null
                     val wasPlaying = this@AudookPlayerPlugin.lastKnownRemotePlaying
                     positionHandler.post {
                         val c = controller ?: return@post
@@ -247,7 +266,34 @@ class AudookPlayerPlugin : Plugin() {
         val item = c.currentMediaItem ?: return
         val url = item.localConfiguration?.uri?.toString() ?: return
         val title = item.mediaMetadata.title?.toString() ?: ""
-        castManager.loadMedia(url, title, null, positionMs)
+        val absoluteMs = currentChapterStartMs() + positionMs
+        if (url == castLoadedUrl) {
+            castManager.seek(absoluteMs)
+            castManager.resume()
+        } else {
+            castManager.loadMedia(url, title, null, absoluteMs)
+            castLoadedUrl = url
+        }
+    }
+
+    private fun currentChapterStartMs(): Long {
+        val index = controller?.currentMediaItemIndex ?: return 0L
+        return chapterStartsMs.getOrNull(index) ?: 0L
+    }
+
+    // While casting an embedded chapter: the device plays the whole file,
+    // so move the local playlist on once the chapter's end is passed. Only
+    // when the next chapter is in the same file - otherwise the file's own
+    // end (onRemoteChapterEnded) is the chapter end.
+    private fun checkCastEmbeddedChapterEnd(rawPositionMs: Long) {
+        val c = controller ?: return
+        val index = c.currentMediaItemIndex
+        val endMs = chapterEndsMs.getOrNull(index) ?: return
+        val nextSharesUrl = chapterUrls.getOrNull(index + 1) == chapterUrls.getOrNull(index)
+        if (AudookMath.embeddedChapterEnded(rawPositionMs, endMs, nextSharesUrl)) {
+            c.seekToNextMediaItem()
+            loadCurrentChapterOnCast(0)
+        }
     }
 
     private val playerListener = object : Player.Listener {
@@ -491,10 +537,15 @@ class AudookPlayerPlugin : Plugin() {
     private fun emitPosition() {
         val data = JSObject()
         if (castManager.isCasting()) {
-            val posMs = castManager.getPositionMs()
-            if (posMs > 0) lastSeenCastPositionMs = posMs
+            val rawMs = castManager.getPositionMs()
+            val index = controller?.currentMediaItemIndex ?: 0
+            val startMs = chapterStartsMs.getOrNull(index) ?: 0L
+            val endMs = chapterEndsMs.getOrNull(index)
+            val posMs = AudookMath.clipRelativeMs(rawMs, startMs)
+            if (rawMs > 0) lastSeenCastPositionMs = posMs
             data.put("positionMs", posMs)
-            data.put("durationMs", castManager.getDurationMs())
+            data.put("durationMs", if (endMs != null) endMs - startMs else castManager.getDurationMs())
+            if (rawMs > 0) checkCastEmbeddedChapterEnd(rawMs)
         } else {
             val c = controller ?: return
             data.put("positionMs", c.currentPosition)
@@ -609,19 +660,37 @@ class AudookPlayerPlugin : Plugin() {
         // auto-advance survive the WebView being suspended in the
         // background/screen off - see onPlaybackStateChanged above.
         val mediaItems = mutableListOf<MediaItem>()
+        val urls = mutableListOf<String>()
+        val startsMs = mutableListOf<Long>()
+        val endsMs = mutableListOf<Long?>()
         for (i in 0 until chaptersArray.length()) {
             val chapter = chaptersArray.getJSONObject(i)
             val chapterTitle = chapter.optString("title", "")
+            val url = chapter.getString("url")
             val metadataBuilder = MediaMetadata.Builder().setTitle(chapterTitle)
             if (cover != null) {
                 metadataBuilder.setArtworkUri(android.net.Uri.parse(cover))
             }
-            mediaItems.add(
-                MediaItem.Builder()
-                    .setUri(chapter.getString("url"))
-                    .setMediaMetadata(metadataBuilder.build())
-                    .build()
-            )
+            val builder = MediaItem.Builder()
+                .setUri(url)
+                .setMediaMetadata(metadataBuilder.build())
+            // A chapter embedded in a larger file (m4b): play only its time
+            // range. Positions ExoPlayer reports/accepts are then relative
+            // to the chapter, like for a whole-file chapter.
+            val startMs = if (chapter.has("startMs")) chapter.getDouble("startMs").toLong() else 0L
+            val endMs = if (chapter.has("endMs")) chapter.getDouble("endMs").toLong() else null
+            if (endMs != null) {
+                builder.setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(startMs)
+                        .setEndPositionMs(endMs)
+                        .build()
+                )
+            }
+            mediaItems.add(builder.build())
+            urls.add(url)
+            startsMs.add(if (endMs != null) startMs else 0L)
+            endsMs.add(endMs)
         }
 
         // MediaController must only be touched from the thread that built it
@@ -636,6 +705,10 @@ class AudookPlayerPlugin : Plugin() {
         // which is why resuming a book on mobile always restarted from 0.
         pendingResumeMs = if (startPositionMs > 0) startPositionMs else null
         positionHandler.post {
+            chapterUrls = urls
+            chapterStartsMs = startsMs
+            chapterEndsMs = endsMs
+            castLoadedUrl = null
             c.setMediaItems(mediaItems, startIndex, startPositionMs)
             c.prepare()
             // While casting, the local playlist is only kept as a silent
@@ -752,7 +825,7 @@ class AudookPlayerPlugin : Plugin() {
             return
         }
         if (castManager.isCasting()) {
-            castManager.seek(ms)
+            positionHandler.post { castManager.seek(currentChapterStartMs() + ms) }
         } else {
             positionHandler.post { controller?.seekTo(ms) }
         }

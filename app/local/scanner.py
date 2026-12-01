@@ -12,6 +12,7 @@ import mutagen
 from app import CACHE_DIR
 from app.models import Audiobook, Library
 from app.utils import logger
+from app.utils.chapters import read_embedded_chapters
 
 # Supported audio formats
 AUDIO_EXTENSIONS = {'.mp3', '.m4b', '.m4a', '.flac', '.ogg', '.wav', '.aac', '.opus'}
@@ -159,13 +160,34 @@ class LocalAudiobookScanner:
 
         chapters = []
         total_duration = 0.0
-        for idx, audio_file in enumerate(audio_files):
+        for audio_file in audio_files:
             tags = first_tags if audio_file == audio_files[0] else self._read_tags(audio_file)
             duration = tags.get('duration') or 0.0
             total_duration += duration
+            file_title = _clean_tag(tags.get('title')) or _clean_tag(audio_file.stem)
+
+            # A single file (typically an .m4b) can hold its own chapter
+            # list - expand it into one chapter per embedded marker, all
+            # pointing at the same file with their own start/end.
+            embedded = read_embedded_chapters(audio_file, duration or None)
+            if embedded:
+                for n, ch in enumerate(embedded, start=1):
+                    idx = len(chapters)
+                    chapters.append({
+                        "id": f"ch_{idx}",
+                        "title": ch["title"] or f"Chapitre {n}",
+                        "index": idx,
+                        "duration": ch["end"] - ch["start"],
+                        "start": ch["start"],
+                        "end": ch["end"],
+                        "audio_file": str(audio_file),
+                    })
+                continue
+
+            idx = len(chapters)
             chapters.append({
                 "id": f"ch_{idx}",
-                "title": _clean_tag(tags.get('title')) or _clean_tag(audio_file.stem),
+                "title": file_title,
                 "index": idx,
                 "duration": duration,
                 "start": 0.0,

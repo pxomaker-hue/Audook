@@ -10,6 +10,7 @@ from typing import Optional, Dict, Any, List
 from app.database import get_session, ServerRepository, BookRepository, ReadingProgressRepository
 from app.clients import PlexClient, AudiobookshelfClient
 from app.utils import logger
+from app.utils.chapters import cumulative_seconds, split_cumulative
 
 # Below this, a remote position ahead of local is treated as noise (network
 # jitter, rounding) rather than a real difference worth writing to the DB -
@@ -45,31 +46,9 @@ def _get_abs_client(server, force_new: bool = False) -> AudiobookshelfClient:
     return client
 
 
-def _cumulative_seconds(chapters: List[Dict[str, Any]], chapter_index: int, position_in_chapter: float) -> float:
-    """Convert (chapter_index, position within that chapter) into a single
-    cumulative position across the whole book - the shape Audiobookshelf
-    expects."""
-    total = 0.0
-    for i, chapter in enumerate(chapters or []):
-        if i < chapter_index:
-            total += chapter.get("duration", 0) or 0
-        elif i == chapter_index:
-            total += position_in_chapter
-            break
-    return total
-
-
-def _split_cumulative(chapters: List[Dict[str, Any]], cumulative_seconds: float) -> tuple:
-    """Inverse of _cumulative_seconds: turn a whole-book cumulative position
-    back into (chapter_index, position_in_chapter)."""
-    remaining = cumulative_seconds
-    chapters = chapters or []
-    for i, chapter in enumerate(chapters):
-        duration = chapter.get("duration", 0) or 0
-        if remaining <= duration or i == len(chapters) - 1:
-            return i, max(0.0, remaining)
-        remaining -= duration
-    return 0, 0.0
+# Kept under their historical names - shared with the players/scanners now.
+_cumulative_seconds = cumulative_seconds
+_split_cumulative = split_cumulative
 
 
 def push_progress(book_id: str, chapter_index: int, position_seconds: float, finished: bool = False) -> bool:

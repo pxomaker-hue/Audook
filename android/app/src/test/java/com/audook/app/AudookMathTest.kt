@@ -71,4 +71,18 @@ class AudookMathTest {
         val v = AudookMath.linearVolumeForGainDb(-200f)
         assertTrue(v >= 0f && v < 0.0001f)
     }
+
+    // ---- embedded chapters (m4b) ----
+
+    @Test fun clipRelativeSubtractsChapterStart() {
+        assertEquals(5_000L, AudookMath.clipRelativeMs(65_000L, 60_000L))
+        assertEquals(0L, AudookMath.clipRelativeMs(59_000L, 60_000L))
+    }
+
+    @Test fun embeddedChapterEndOnlyWhenNextSharesFile() {
+        assertTrue(AudookMath.embeddedChapterEnded(120_000L, 120_000L, true))
+        assertEquals(false, AudookMath.embeddedChapterEnded(119_999L, 120_000L, true))
+        assertEquals(false, AudookMath.embeddedChapterEnded(130_000L, 120_000L, false))
+        assertEquals(false, AudookMath.embeddedChapterEnded(130_000L, null, true))
+    }
 }

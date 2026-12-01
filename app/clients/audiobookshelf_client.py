@@ -137,6 +137,32 @@ class AudiobookshelfClient:
                 names.append(str(name))
         return ", ".join(names)
 
+    @staticmethod
+    def _embedded_chapters(abs_chapters: List[Dict[str, Any]], file_chapter: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Expand one whole-file chapter into the book's ABS chapter list
+        (same audio_file, each with its own start/end) - [] when ABS has
+        fewer than two usable chapters."""
+        result = []
+        for ch in sorted(abs_chapters, key=lambda c: c.get("start") or 0):
+            try:
+                start = float(ch.get("start") or 0.0)
+                end = float(ch.get("end"))
+            except (TypeError, ValueError):
+                continue
+            if end - start < 0.5:
+                continue
+            idx = len(result)
+            result.append({
+                "id": f"{file_chapter['id']}_ch{idx}",
+                "title": (ch.get("title") or "").strip() or f"Chapitre {idx + 1}",
+                "index": idx,
+                "duration": end - start,
+                "start": start,
+                "end": end,
+                "audio_file": file_chapter["audio_file"],
+            })
+        return result if len(result) >= 2 else []
+
     def _parse_audiobook(self, book: Dict[str, Any], library_id: str) -> Optional[Dict[str, Any]]:
         """Parse Audiobookshelf book to standard format"""
         try:
@@ -175,6 +201,17 @@ class AudiobookshelfClient:
                         c["title"] = f"Chapitre {idx + 1}"
                     else:
                         c["title"] = f"Chapitre {idx + 1} - {c['title']}"
+
+            # A single-file book (typically an .m4b) - ABS reads the chapter
+            # list embedded in the file and returns it as media.chapters,
+            # with start/end in seconds on the whole book's timeline (which
+            # is also that one file's timeline). Multi-file books keep one
+            # chapter per file: their ABS chapters can span file
+            # boundaries, which the players can't follow.
+            if len(chapters) == 1:
+                embedded = self._embedded_chapters(media.get("chapters") or [], chapters[0])
+                if embedded:
+                    chapters = embedded
 
             # The full item endpoint (/api/items/{id}) returns authors/series as
             # arrays of {id, name} (first-class ABS entities), but narrators has
