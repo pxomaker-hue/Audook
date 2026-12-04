@@ -10,6 +10,7 @@ from app.api.errors import internal_error
 from app.clients import AudiobookshelfClient, PlexClient
 from app.database import ServerRepository, get_session
 from app.local import LocalClient
+from app.sync import progress_sync
 from app.sync.scanner import scanner
 from app.utils import generate_id, logger
 
@@ -133,6 +134,7 @@ def delete_server(server_id):
         session = get_session()
         server_repo = ServerRepository(session)
         server_repo.delete(server_id)
+        progress_sync.forget_server_clients(server_id)
         return jsonify({'status': 'deleted'})
     except Exception as e:
         logger.exception(f"Failed to delete server: {e}")
@@ -170,6 +172,7 @@ def set_server_remote_access(server_id):
             updated = server_repo.set_remote_access(
                 server_id, use_remote=bool(use_remote) if use_remote is not None else None
             )
+        progress_sync.forget_server_clients(server_id)
         return jsonify({
             'id': updated.id,
             'remote_url': updated.remote_url,

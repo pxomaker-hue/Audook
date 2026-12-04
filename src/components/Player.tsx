@@ -10,6 +10,7 @@ import VolumeControl from './VolumeControl';
 import { isCapacitorPlatform } from '../native/platform';
 import { useCoverBlobUrl } from '../hooks/useCoverBlobUrl';
 import { expandedPlayerStore, useExpandedPlayer } from '../native/expandedPlayerStore';
+import { richTextToPlain } from '../richText';
 
 // Mirrors the window.electron?.miniPlayer capability-check pattern used
 // elsewhere in this file.
@@ -342,7 +343,7 @@ const Player: React.FC = () => {
         <div className="player-author">{state.currentBook.author}</div>
 
         {state.currentBook.description && (
-          <div className="player-description">{state.currentBook.description}</div>
+          <div className="player-description">{richTextToPlain(state.currentBook.description)}</div>
         )}
 
         <div className={`player-waveform ${state.isPlaying ? 'playing' : ''}`}>

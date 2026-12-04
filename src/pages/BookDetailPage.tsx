@@ -10,6 +10,7 @@ import BookmarkList from './bookDetail/BookmarkList';
 import ChapterList from './bookDetail/ChapterList';
 import { BookDetail } from './bookDetail/types';
 import './BookDetailPage.css';
+import RichText from '../components/RichText';
 
 const formatDuration = (seconds: number) => {
   const hours = Math.floor(seconds / 3600);
@@ -194,7 +195,7 @@ const BookDetailPage: React.FC = () => {
       {book.description && (
         <section className="bd-section">
           <h2 className="bd-heading">Description</h2>
-          <p className="bd-description">{book.description}</p>
+          <RichText className="bd-description" text={book.description} />
         </section>
       )}
 

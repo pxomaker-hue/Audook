@@ -80,7 +80,7 @@ const CollectionsPage: React.FC = () => {
     try {
       const [collectionsRes, booksRes] = await Promise.all([
         axios.get(`${getApiBase()}/collections`),
-        axios.get(`${getApiBase()}/books`)
+        axios.get(`${getApiBase()}/books?light=1`)
       ]);
       setCollections(Array.isArray(collectionsRes.data) ? collectionsRes.data : []);
       setBooks(Array.isArray(booksRes.data) ? booksRes.data : []);

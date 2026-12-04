@@ -9,6 +9,7 @@ the blueprint registration.
 
 import os
 import sys
+import threading
 from pathlib import Path
 from flask import Flask, jsonify, request
 from flask_cors import CORS
@@ -55,18 +56,31 @@ def cleanup_db_session(exception=None):
 # without triggering the (heavy) lazy service initialisation.
 app.before_request(require_api_token)
 
+_init_lock = threading.Lock()
+
+
 @app.before_request
 def init_services():
     # Skip for health check endpoint
     if request.path == '/health':
         return
 
-    if services.library is None:
+    if services.library is not None:
+        return
+    # The apps fire several requests at once on startup: without the lock,
+    # each waitress thread built its own set of services (and its own
+    # startup sync) concurrently.
+    with _init_lock:
+        if services.library is not None:
+            return
         try:
+            player = PlayerService()
+            sync = SyncService()
+            player.restore_audio_settings()
+            services.player = player
+            services.sync = sync
+            # Set last: it is the "services are ready" flag checked above.
             services.library = LibraryService()
-            services.player = PlayerService()
-            services.sync = SyncService()
-            services.player.restore_audio_settings()
             # Auto-sync once on startup so "Reprendre l'écoute" reflects
             # progress made elsewhere (mobile, ABS/Plex web player) without
             # needing to remember to hit "Synchroniser" first - runs in the
@@ -113,6 +127,10 @@ if __name__ == '__main__':
         # Production WSGI server for the NAS container (Flask's dev server is
         # not meant to face a network).
         from waitress import serve
-        serve(app, host=host, port=port, threads=8)
+        # Each audio stream proxied for a phone holds a thread for as long
+        # as the player downloads, so 8 threads were quickly all taken by a
+        # few devices plus covers and polling, and every other request queued.
+        threads = int(os.environ.get('AUDOOK_THREADS', '24'))
+        serve(app, host=host, port=port, threads=threads)
     else:
         app.run(host=host, port=port, debug=False)

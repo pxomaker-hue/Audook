@@ -31,7 +31,7 @@ const ExplorePage: React.FC = () => {
     const fetchBooks = async () => {
       try {
         setLoading(true);
-        const response = await axios.get(`${getApiBase()}/books`);
+        const response = await axios.get(`${getApiBase()}/books?light=1`);
         setBooks(Array.isArray(response.data) ? response.data : []);
       } catch (error) {
         console.error('Failed to fetch books:', error);

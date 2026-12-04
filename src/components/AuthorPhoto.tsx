@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
+import { getBlobUrl } from '../blobCache';
 
 interface AuthorPhotoProps {
   src: string;
@@ -20,20 +20,15 @@ const AuthorPhoto: React.FC<AuthorPhotoProps> = ({ src, alt, style }) => {
   useEffect(() => {
     if (!proxied) return;
     let cancelled = false;
-    let objectUrl: string | undefined;
-    axios
-      .get(src, { responseType: 'blob' })
-      .then((res) => {
-        if (cancelled) return;
-        objectUrl = URL.createObjectURL(res.data);
-        setBlobUrl(objectUrl);
+    getBlobUrl(src)
+      .then((url) => {
+        if (!cancelled) setBlobUrl(url);
       })
       .catch(() => {
         if (!cancelled) setBlobUrl(undefined);
       });
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [src, proxied]);
 

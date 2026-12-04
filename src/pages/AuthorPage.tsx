@@ -7,6 +7,7 @@ import { getApiBase } from '../config';
 import CoverImage from '../components/CoverImage';
 import { isCapacitorPlatform } from '../native/platform';
 import { mobilePlayerStore } from '../native/mobilePlayerStore';
+import RichText from '../components/RichText';
 
 interface Book {
   id: string;
@@ -190,9 +191,7 @@ const AuthorPage: React.FC = () => {
         <div style={{ minWidth: 0, flex: 1 }}>
           <h1 className="page-title" style={{ marginBottom: bio ? '8px' : 0 }}>{authorName}</h1>
           {bio && (
-            <p style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.6, maxWidth: '640px' }}>
-              {bio}
-            </p>
+            <RichText text={bio} style={{ color: 'var(--text-secondary)', fontSize: '13px', lineHeight: 1.6, maxWidth: '640px' }} />
           )}
         </div>
       </div>
