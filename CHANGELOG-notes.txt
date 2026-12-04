@@ -1,1 +1,1 @@
-Chapitres des fichiers m4b : lus, affichés et navigables sur PC, Chromecast et Android. Relancez un scan de la bibliothèque pour les livres déjà présents.
+Chargement plus rapide (jaquettes en cache, liste allégée), meilleure stabilité réseau, lecture Android qui reprend seule après une coupure, et résumés affichés sans balises HTML.

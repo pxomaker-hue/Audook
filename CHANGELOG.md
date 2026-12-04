@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7
+- Chargement plus rapide : jaquettes réduites et gardées en cache sur le NAS et dans l'appli (chargées à l'approche de l'écran), liste des livres allégée, page d'un livre affichée sans attendre Audiobookshelf, synchronisation en une requête par bibliothèque et recherches en ligne non refaites.
+- Stabilité : délais d'attente sur tous les appels réseau (NAS et appli), 24 fils pour le serveur NAS (`AUDOOK_THREADS`), flux audio libéré dès la déconnexion.
+- Android : Wi-Fi maintenu écran éteint, tampon plus grand et reprise automatique de la lecture après une coupure réseau.
+- Résumés et biographies : le HTML venant d'Audiobookshelf est affiché mis en forme au lieu des balises brutes.
+
 ## 1.0.6
 - Chapitres intégrés aux fichiers m4b : lus par le scanner local et depuis Audiobookshelf (livres en un seul fichier), affichés et navigables sur PC, Chromecast et Android. Relancer un scan de la bibliothèque pour les livres déjà présents ; la progression et les marque-pages sont recalés automatiquement.
 
