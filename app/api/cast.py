@@ -50,6 +50,12 @@ def disconnect_cast_device():
         return internal_error()
 
 
+HOP_BY_HOP_HEADERS = {
+    'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization',
+    'te', 'trailer', 'trailers', 'transfer-encoding', 'upgrade', 'proxy-connection',
+}
+
+
 @bp.route('/api/cast/local-audio', methods=['GET'])
 def stream_local_audio_for_cast():
     """Streams an audio chapter over HTTP (with Range support) so a
@@ -76,9 +82,18 @@ def stream_local_audio_for_cast():
             if 'Range' in request.headers:
                 headers['Range'] = request.headers['Range']
             upstream = requests.get(path, headers=headers, stream=True, timeout=15, allow_redirects=False)
-            excluded = {'content-encoding', 'transfer-encoding', 'connection'}
+            # Hop-by-hop headers (RFC 7230 6.1) describe the upstream
+            # connection, not the content, and a WSGI app must not set them:
+            # waitress raises on e.g. Keep-Alive (sent by Audiobookshelf on
+            # ranged responses), turning every such request into a 500.
+            # content-encoding: requests already decoded the body.
+            excluded = {'content-encoding'} | HOP_BY_HOP_HEADERS
+            connection_tokens = {
+                t.strip().lower() for t in upstream.headers.get('Connection', '').split(',') if t.strip()
+            }
             response_headers = [
-                (k, v) for k, v in upstream.headers.items() if k.lower() not in excluded
+                (k, v) for k, v in upstream.headers.items()
+                if k.lower() not in excluded and k.lower() not in connection_tokens
             ]
             return Response(
                 upstream.iter_content(chunk_size=8192),

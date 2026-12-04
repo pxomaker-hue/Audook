@@ -61,7 +61,8 @@ def test_file_in_audook_data_dir_is_served(client, db):
 
 class _FakeUpstream:
     status_code = 206
-    headers = {"Content-Type": "audio/mpeg", "Content-Range": "bytes 0-2/10", "Transfer-Encoding": "chunked"}
+    headers = {"Content-Type": "audio/mpeg", "Content-Range": "bytes 0-2/10", "Transfer-Encoding": "chunked",
+               "Connection": "keep-alive, X-Upstream-Only", "Keep-Alive": "timeout=5", "X-Upstream-Only": "1"}
 
     def iter_content(self, chunk_size=8192):
         yield b"abc"
@@ -83,6 +84,11 @@ def test_remote_url_on_a_configured_server_is_proxied_without_redirects(client, 
     assert calls["allow_redirects"] is False
     assert calls["headers"]["Range"] == "bytes=0-2"
     assert "Transfer-Encoding" not in response.headers
+    # Hop-by-hop headers make waitress reject the response (500) - see #8 on mobile
+    assert "Keep-Alive" not in response.headers
+    assert "Connection" not in response.headers
+    assert "X-Upstream-Only" not in response.headers
+    assert response.headers["Content-Range"] == "bytes 0-2/10"
 
 
 def test_shutdown_is_localhost_only(client, db):
