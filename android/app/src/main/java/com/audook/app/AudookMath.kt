@@ -41,4 +41,15 @@ object AudookMath {
      */
     fun embeddedChapterEnded(absoluteMs: Long, chapterEndMs: Long?, nextChapterSharesFile: Boolean): Boolean =
         chapterEndMs != null && nextChapterSharesFile && absoluteMs >= chapterEndMs
+
+    /**
+     * Playback errors worth retrying: ExoPlayer's PlaybackException codes for an
+     * unspecified I/O failure (2000), a failed connection (2001), a timeout (2002),
+     * a bad content type (2003) or a bad HTTP status such as 503 (2004). Missing
+     * file / permission / cleartext errors (2005+) would fail again.
+     */
+    fun isRetryableNetworkError(errorCode: Int): Boolean = errorCode in 2000..2004
+
+    /** Delay before retry number [attempt] (from 0): base, 2x base, 4x base... */
+    fun retryDelayMs(attempt: Int, baseMs: Long): Long = baseMs shl attempt.coerceIn(0, 10)
 }

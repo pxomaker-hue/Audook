@@ -10,6 +10,19 @@ from datetime import datetime
 
 from app.utils import logger
 
+# (connect, read) seconds. Without a timeout, a slow or unreachable
+# Audiobookshelf left the request - and the backend thread serving it -
+# hanging forever, which eventually froze the whole NAS backend.
+REQUEST_TIMEOUT = (5, 20)
+
+
+class _TimeoutSession(requests.Session):
+    """requests.Session that applies REQUEST_TIMEOUT unless a call sets its own."""
+
+    def request(self, *args, **kwargs):
+        kwargs.setdefault("timeout", REQUEST_TIMEOUT)
+        return super().request(*args, **kwargs)
+
 
 class AudiobookshelfClient:
     """Client for Audiobookshelf server audiobook operations"""
@@ -26,7 +39,7 @@ class AudiobookshelfClient:
         self.url = url.rstrip("/")
         self.username = username
         self.password = password
-        self.session = requests.Session()
+        self.session = _TimeoutSession()
         self.auth_token = None
         self._author_cache: Dict[str, Dict[str, Optional[str]]] = {}
         self._authenticate()
@@ -81,23 +94,29 @@ class AudiobookshelfClient:
     def get_audiobooks(self, library_id: str) -> List[Dict[str, Any]]:
         """Get audiobooks from a library"""
         try:
+            # expanded=1 returns every item with its audio files and chapters
+            # in this single (larger, hence the longer timeout) response,
+            # instead of one extra request per book.
             response = self.session.get(
-                f"{self.url}/api/libraries/{library_id}/items"
+                f"{self.url}/api/libraries/{library_id}/items",
+                params={"expanded": 1},
+                timeout=(5, 120)
             )
             response.raise_for_status()
 
             audiobooks = []
             for item in response.json().get("results", []):
-                # The list endpoint only returns summary media (no audioFiles/chapters),
-                # so fetch the full item to get the actual track list.
-                item_id = item.get("id")
-                try:
-                    detail_response = self.session.get(f"{self.url}/api/items/{item_id}")
-                    detail_response.raise_for_status()
-                    full_item = detail_response.json()
-                except Exception as e:
-                    logger.warning(f"Failed to fetch item details for {item_id}: {e}")
-                    continue
+                full_item = item
+                if "audioFiles" not in (item.get("media") or {}):
+                    # Server that ignores expanded=1: fetch this item in full.
+                    item_id = item.get("id")
+                    try:
+                        detail_response = self.session.get(f"{self.url}/api/items/{item_id}")
+                        detail_response.raise_for_status()
+                        full_item = detail_response.json()
+                    except Exception as e:
+                        logger.warning(f"Failed to fetch item details for {item_id}: {e}")
+                        continue
 
                 audiobook = self._parse_audiobook(full_item, library_id)
                 if audiobook:
@@ -308,24 +327,52 @@ class AudiobookshelfClient:
         Audiobookshelf tracks progress as a single "currentTime" - a position
         within the whole item's continuous timeline, not per audio-file - so
         the caller is responsible for converting that back into a
-        chapter_index/position_in_chapter pair."""
+        chapter_index/position_in_chapter pair.
+
+        Asks for this one item (/api/me/progress/<id>, 404 when there is none)
+        rather than /api/me, which returns the progress of every item.
+        Raises PermissionError on 401 so callers can log in again with a
+        fresh token; any other failure returns None."""
+        try:
+            response = self.session.get(f"{self.url}/api/me/progress/{item_id}")
+            if response.status_code == 404:
+                return None
+            if response.status_code == 401:
+                raise PermissionError("Audiobookshelf token rejected")
+            response.raise_for_status()
+            entry = response.json() or {}
+            return {
+                "position_seconds": entry.get("currentTime", 0.0),
+                "duration": entry.get("duration", 0.0),
+                "finished": bool(entry.get("isFinished", False)),
+                "last_update": entry.get("lastUpdate")
+            }
+
+        except PermissionError:
+            raise
+        except Exception as e:
+            logger.warning(f"Failed to get user progress: {e}")
+            return None
+
+    def get_all_user_progress(self) -> Optional[Dict[str, Dict[str, Any]]]:
+        """Progress of every item for the current user (one /api/me call),
+        keyed by library item id. None if it could not be fetched."""
         try:
             response = self.session.get(f"{self.url}/api/me")
             response.raise_for_status()
-            data = response.json()
-
-            for entry in data.get("mediaProgress", []):
-                if entry.get("libraryItemId") == item_id:
-                    return {
+            result = {}
+            for entry in response.json().get("mediaProgress", []):
+                item_id = entry.get("libraryItemId")
+                if item_id and not entry.get("episodeId"):
+                    result[item_id] = {
                         "position_seconds": entry.get("currentTime", 0.0),
                         "duration": entry.get("duration", 0.0),
                         "finished": bool(entry.get("isFinished", False)),
                         "last_update": entry.get("lastUpdate")
                     }
-            return None
-
+            return result
         except Exception as e:
-            logger.exception(f"Failed to get user progress: {e}")
+            logger.warning(f"Failed to get user progress list: {e}")
             return None
 
     def set_user_progress(self, item_id: str, position_seconds: float, duration_seconds: float, finished: bool = False):

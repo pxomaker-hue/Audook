@@ -5,7 +5,7 @@ jest.mock('axios', () => ({
 }));
 
 import axios from 'axios';
-import { attachApiToken, installApiAuth } from './apiAuth';
+import { applyDefaultTimeout, attachApiToken, GET_TIMEOUT_MS, installApiAuth } from './apiAuth';
 import { authHeaders, getApiBase, getApiToken, setApiToken, withApiToken } from './config';
 
 const fakeConfig = (url: string) => {
@@ -74,5 +74,15 @@ describe('authHeaders / withApiToken', () => {
     setApiToken('a b&c');
     expect(withApiToken('http://nas/api/x?path=a')).toBe('http://nas/api/x?path=a&token=a%20b%26c');
     expect(withApiToken('http://nas/api/x')).toBe('http://nas/api/x?token=a%20b%26c');
+  });
+});
+
+describe('applyDefaultTimeout', () => {
+  type Cfg = { method?: string; timeout?: number };
+  it('limits reads but not writes or explicit timeouts', () => {
+    expect(applyDefaultTimeout<Cfg>({ method: 'get' }).timeout).toBe(GET_TIMEOUT_MS);
+    expect(applyDefaultTimeout<Cfg>({}).timeout).toBe(GET_TIMEOUT_MS);
+    expect(applyDefaultTimeout<Cfg>({ method: 'post' }).timeout).toBeUndefined();
+    expect(applyDefaultTimeout({ method: 'get', timeout: 500 }).timeout).toBe(500);
   });
 });

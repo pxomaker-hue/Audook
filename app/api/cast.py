@@ -10,6 +10,8 @@ from app.api.errors import internal_error
 from app.api.sources import configured_sources, with_server_token
 from app.utils import logger
 
+STREAM_CHUNK_BYTES = 64 * 1024
+
 bp = Blueprint('cast', __name__)
 
 
@@ -95,11 +97,16 @@ def stream_local_audio_for_cast():
                 (k, v) for k, v in upstream.headers.items()
                 if k.lower() not in excluded and k.lower() not in connection_tokens
             ]
-            return Response(
-                upstream.iter_content(chunk_size=8192),
-                status=upstream.status_code,
-                headers=response_headers
-            )
+            def body():
+                # Releases the upstream connection as soon as the client goes
+                # away (seek, chapter change, app closed): the WSGI server
+                # closes this generator, which runs the finally.
+                try:
+                    yield from upstream.iter_content(chunk_size=STREAM_CHUNK_BYTES)
+                finally:
+                    upstream.close()
+
+            return Response(body(), status=upstream.status_code, headers=response_headers)
 
         AUDIO_EXTENSIONS = {'.mp3', '.m4b', '.m4a', '.flac', '.ogg', '.wav', '.aac', '.opus'}
         file_path = Path(path).resolve()

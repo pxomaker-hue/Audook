@@ -43,11 +43,26 @@ class ServerScanner:
             logger.exception(f"Failed to scan server {server.name}: {e}")
             return False
 
-    def _enrich_with_online_metadata(self, title, author, description, cover_url, extra_metadata):
+    def _enrich_with_online_metadata(self, title, author, description, cover_url, extra_metadata, previous=None):
         """Fill gaps left by the source server using online lookups (Wikipedia for
         author bio/photo, Open Library for book description/cover). Never
-        overwrites data the server already provided."""
+        overwrites data the server already provided.
+
+        `previous` is the book as stored by the last scan: what an earlier
+        lookup found is reused, and a book already looked up once is not
+        looked up again (the in-memory caches of online_metadata are lost at
+        every restart, so each startup sync used to redo every lookup)."""
         extra_metadata = dict(extra_metadata or {})
+        previous_extra = (previous.extra_metadata or {}) if previous is not None else {}
+        if previous is not None:
+            description = description or previous.description
+            cover_url = cover_url or previous.cover_url
+            for field in ("author_bio", "author_photo"):
+                if not extra_metadata.get(field):
+                    extra_metadata[field] = previous_extra.get(field)
+        if previous_extra.get("online_lookup_done"):
+            extra_metadata["online_lookup_done"] = True
+            return description, cover_url, extra_metadata
 
         if not extra_metadata.get("author_bio") or not extra_metadata.get("author_photo"):
             author_info = online_metadata.fetch_author_info_online(author)
@@ -63,6 +78,7 @@ class ServerScanner:
             if not cover_url:
                 cover_url = book_info.get("cover_url")
 
+        extra_metadata["online_lookup_done"] = True
         return description, cover_url, extra_metadata
 
     def _scan_plex(self, server: Server) -> bool:
@@ -91,7 +107,8 @@ class ServerScanner:
                     try:
                         description, cover_url, extra_metadata = self._enrich_with_online_metadata(
                             audiobook["title"], audiobook.get("author"), audiobook.get("description"),
-                            audiobook.get("cover_url"), audiobook.get("extra_metadata")
+                            audiobook.get("cover_url"), audiobook.get("extra_metadata"),
+                            previous=book_repo.get_by_id(audiobook["id"])
                         )
                         book_repo.create(
                             book_id=audiobook["id"],
@@ -142,6 +159,8 @@ class ServerScanner:
 
             session = get_session()
             book_repo = BookRepository(session)
+            # One /api/me for the whole scan rather than one request per book.
+            remote_progress = client.get_all_user_progress()
 
             for lib_data in libraries:
                 # Get audiobooks from library
@@ -151,7 +170,8 @@ class ServerScanner:
                     try:
                         description, cover_url, extra_metadata = self._enrich_with_online_metadata(
                             audiobook["title"], audiobook.get("author"), audiobook.get("description"),
-                            audiobook.get("cover_url"), audiobook.get("extra_metadata")
+                            audiobook.get("cover_url"), audiobook.get("extra_metadata"),
+                            previous=book_repo.get_by_id(audiobook["id"])
                         )
                         book_repo.create(
                             book_id=audiobook["id"],
@@ -167,7 +187,8 @@ class ServerScanner:
                             extra_metadata=extra_metadata
                         )
                         logger.info(f"Added Audiobookshelf audiobook: {audiobook['title']}")
-                        self._seed_remote_progress_if_new(session, server, client, audiobook["id"])
+                        self._seed_remote_progress_if_new(session, server, client, audiobook["id"],
+                                                          abs_progress=remote_progress)
                     except Exception as e:
                         logger.warning(f"Failed to add audiobook {audiobook.get('title')}: {e}")
 
@@ -184,7 +205,7 @@ class ServerScanner:
             logger.exception(f"Audiobookshelf scan failed: {e}")
             return False
 
-    def _seed_remote_progress_if_new(self, session, server: Server, client, book_id: str):
+    def _seed_remote_progress_if_new(self, session, server: Server, client, book_id: str, abs_progress=None):
         """A book that already has partial listening progress recorded on
         its source server (e.g. played via the Audiobookshelf app/web player
         before ever being opened in Audook) previously only had that
@@ -217,7 +238,10 @@ class ServerScanner:
                 remote = client.pull_progress(book_id, book.chapters or [])
             elif server.type == "audiobookshelf":
                 item_id = book_id.replace("abs_", "", 1)
-                raw = client.get_user_progress(item_id)
+                if abs_progress is not None:
+                    raw = abs_progress.get(item_id)
+                else:
+                    raw = client.get_user_progress(item_id)
                 if not raw:
                     remote = None
                 else:
@@ -340,7 +364,8 @@ class ServerScanner:
                         continue
 
                     description, cover_url, extra_metadata = self._enrich_with_online_metadata(
-                        audiobook.title, audiobook.author, audiobook.description, audiobook.cover, None
+                        audiobook.title, audiobook.author, audiobook.description, audiobook.cover, None,
+                        previous=book_repo.get_by_id(audiobook.id)
                     )
                     book_repo.create(
                         book_id=audiobook.id,

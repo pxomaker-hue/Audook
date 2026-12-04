@@ -1,15 +1,74 @@
 """Covers endpoints."""
 
+import hashlib
+import os
+import tempfile
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
 import requests
 from flask import Blueprint, Response, jsonify, send_file
 
 from app import CACHE_DIR
 from app.api.errors import internal_error
-from app.api.sources import MAX_COVER_BYTES, configured_sources, is_public_address, with_server_token
+from app.api.sources import (MAX_COVER_BYTES, configured_sources, is_public_address,
+                             strip_secret_params, with_server_token)
 from app.database import BookRepository, get_session
 from app.utils import logger
 
 bp = Blueprint('covers', __name__)
+
+# Covers and author photos fetched through the proxies are kept on disk, so a
+# library page no longer downloads every image again from Audiobookshelf/Plex
+# each time it is shown. The cache key is the source URL without its token:
+# a changed cover is a new URL, hence a new entry.
+IMAGE_CACHE_DIR = CACHE_DIR / "images"
+# Audiobookshelf resizes covers itself: the grids never show them larger.
+ABS_COVER_WIDTH = 400
+CLIENT_CACHE_SECONDS = 7 * 24 * 3600
+
+
+def _cache_paths(url):
+    key = hashlib.sha1((strip_secret_params(url) or '').encode('utf-8')).hexdigest()
+    return IMAGE_CACHE_DIR / f"{key}.img", IMAGE_CACHE_DIR / f"{key}.type"
+
+
+def _read_cached(url):
+    data_path, type_path = _cache_paths(url)
+    try:
+        return data_path.read_bytes(), type_path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return None
+
+
+def _write_cached(url, data, content_type):
+    data_path, type_path = _cache_paths(url)
+    try:
+        IMAGE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        # Written to a temp file then renamed, so a reader never sees half a file.
+        for path, payload in ((type_path, content_type.encode('utf-8')), (data_path, data)):
+            fd, tmp = tempfile.mkstemp(dir=IMAGE_CACHE_DIR)
+            with os.fdopen(fd, 'wb') as f:
+                f.write(payload)
+            os.replace(tmp, path)
+    except OSError as e:
+        logger.warning(f"Could not cache image: {e}")
+
+
+def _with_abs_width(url):
+    """Asks Audiobookshelf for a resized cover (/api/items/<id>/cover)."""
+    parts = urlparse(url)
+    if not parts.path.endswith('/cover') or '/api/items/' not in parts.path:
+        return url
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k != 'width']
+    query.append(('width', str(ABS_COVER_WIDTH)))
+    return urlunparse(parts._replace(query=urlencode(query)))
+
+
+def _image_response(data, content_type):
+    response = Response(data, content_type=content_type)
+    # The proxy URLs carry ?v=<source fingerprint>, so clients can keep them.
+    response.headers['Cache-Control'] = f'private, max-age={CLIENT_CACHE_SECONDS}'
+    return response
 
 
 @bp.route('/api/books/<book_id>/cover-proxy', methods=['GET'])
@@ -54,16 +113,22 @@ def get_author_photo_proxy(book_id):
 
 def _fetch_image(url, what):
     try:
-        from urllib.parse import urlparse
+        cached = _read_cached(url)
+        if cached:
+            return _image_response(*cached)
+
         servers_by_host, _ = configured_sources()
         host = urlparse(url).netloc.lower()
         server = servers_by_host.get(host)
         if server is None and (urlparse(url).scheme not in ('http', 'https')
                                or not is_public_address(host)):
             return jsonify({'error': 'Cover not found'}), 404
+        fetch_url = url
         if server is not None:
-            url = with_server_token(url, server)
-        upstream = requests.get(url, timeout=10, stream=True, allow_redirects=False)
+            fetch_url = with_server_token(url, server)
+            if server.type == 'audiobookshelf':
+                fetch_url = _with_abs_width(fetch_url)
+        upstream = requests.get(fetch_url, timeout=10, stream=True, allow_redirects=False)
         try:
             content_type = upstream.headers.get('Content-Type', '')
             if upstream.status_code != 200 or not content_type.startswith('image/'):
@@ -75,7 +140,8 @@ def _fetch_image(url, what):
                     return jsonify({'error': 'Cover not found'}), 404
         finally:
             upstream.close()
-        return Response(data, content_type=content_type)
+        _write_cached(url, data, content_type)
+        return _image_response(data, content_type)
     except Exception as e:
         logger.exception(f"Failed to proxy {what}: {e}")
         return internal_error()

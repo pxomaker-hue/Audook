@@ -7,6 +7,7 @@ the library URLs but must never reach API clients: ``strip_secret_params``
 removes them from responses, and ``with_server_token`` puts them back
 server-side when the backend itself fetches the media.
 """
+import hashlib
 import ipaddress
 import socket
 from pathlib import Path
@@ -99,17 +100,23 @@ def has_secret_param(url):
         k.lower() in SECRET_PARAMS for k, _ in parse_qsl(urlparse(url).query))
 
 
+def image_version(url):
+    """Short fingerprint of an image's source URL (token left out), added to
+    the proxy URLs so client caches pick up a changed cover at once."""
+    return hashlib.sha1((strip_secret_params(url) or '').encode('utf-8')).hexdigest()[:12]
+
+
 def public_cover_url(book_id, url):
     """Cover URL safe to hand to a client: a URL carrying an upstream token is
     replaced by this backend's own cover-proxy endpoint."""
     if has_secret_param(url):
         from flask import request
-        return f"{request.host_url.rstrip('/')}/api/books/{book_id}/cover-proxy"
+        return f"{request.host_url.rstrip('/')}/api/books/{book_id}/cover-proxy?v={image_version(url)}"
     return url
 
 
 def public_photo_url(book_id, url):
     if has_secret_param(url):
         from flask import request
-        return f"{request.host_url.rstrip('/')}/api/books/{book_id}/author-photo-proxy"
+        return f"{request.host_url.rstrip('/')}/api/books/{book_id}/author-photo-proxy?v={image_version(url)}"
     return url

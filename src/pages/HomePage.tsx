@@ -115,7 +115,7 @@ const HomePage: React.FC = () => {
   const fetchAll = async () => {
     try {
       const [booksRes, serversRes, collectionsRes] = await Promise.all([
-        axios.get(`${getApiBase()}/books`),
+        axios.get(`${getApiBase()}/books?light=1`),
         axios.get(`${getApiBase()}/servers`),
         axios.get(`${getApiBase()}/collections`)
       ]);
@@ -138,7 +138,7 @@ const HomePage: React.FC = () => {
   // needing to leave and come back to this page.
   const refreshBooksQuietly = async () => {
     try {
-      const booksRes = await axios.get(`${getApiBase()}/books`);
+      const booksRes = await axios.get(`${getApiBase()}/books?light=1`);
       const next = Array.isArray(booksRes.data) ? booksRes.data : [];
       // Skip the state update (and the whole grid re-render) when nothing
       // changed since the last poll - the common case.
@@ -159,7 +159,7 @@ const HomePage: React.FC = () => {
   // Desktop: the backend player lives in another process, so poll. Mobile:
   // progress only changes through the local player, so refresh on its
   // play/pause transitions plus a slow safety poll (other devices' progress).
-  usePolling(refreshBooksQuietly, isCapacitorPlatform ? 30000 : 4000);
+  usePolling(refreshBooksQuietly, isCapacitorPlatform ? 30000 : 15000);
   useEffect(() => {
     if (!isCapacitorPlatform) return;
     let wasPlaying = mobilePlayerStore.getState().isPlaying;

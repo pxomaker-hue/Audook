@@ -46,6 +46,35 @@ def _get_abs_client(server, force_new: bool = False) -> AudiobookshelfClient:
     return client
 
 
+# Same reuse for Plex: building a PlexClient asks plex.tv for the server's
+# connections first, a network round trip that used to happen on every push
+# (every ~15 s of playback) and every time a book was opened.
+_plex_clients: Dict[str, PlexClient] = {}
+
+
+def _get_plex_client(server, force_new: bool = False) -> PlexClient:
+    if not force_new and server.id in _plex_clients:
+        return _plex_clients[server.id]
+    client = PlexClient(server.url, server.api_key)
+    _plex_clients[server.id] = client
+    return client
+
+
+def forget_server_clients(server_id: str) -> None:
+    """Drop the cached clients of a server whose address or credentials changed."""
+    _abs_clients.pop(server_id, None)
+    _plex_clients.pop(server_id, None)
+
+
+def _abs_user_progress(server, item_id: str):
+    """get_user_progress with one fresh login when the cached token is rejected."""
+    try:
+        return _get_abs_client(server).get_user_progress(item_id)
+    except PermissionError:
+        logger.info("Audiobookshelf token rejected; logging in again")
+        return _get_abs_client(server, force_new=True).get_user_progress(item_id)
+
+
 # Kept under their historical names - shared with the players/scanners now.
 _cumulative_seconds = cumulative_seconds
 _split_cumulative = split_cumulative
@@ -64,7 +93,7 @@ def push_progress(book_id: str, chapter_index: int, position_seconds: float, fin
         new_cumulative = _cumulative_seconds(book.chapters or [], chapter_index, position_seconds)
 
         if server.type == "plex":
-            client = PlexClient(server.url, server.api_key)
+            client = _get_plex_client(server)
             if not finished:
                 remote = client.pull_progress(book_id, book.chapters or [])
                 if remote and not remote.get("finished"):
@@ -82,15 +111,9 @@ def push_progress(book_id: str, chapter_index: int, position_seconds: float, fin
         if server.type == "audiobookshelf":
             item_id = book_id.replace("abs_", "", 1)
 
-            try:
-                client = _get_abs_client(server)
-                remote = None if finished else client.get_user_progress(item_id)
-            except Exception as e:
-                logger.info(f"ABS progress fetch failed ({e}); retrying with a fresh login")
-                # Cached client's token may have gone stale - one retry with
-                # a fresh login before giving up on this push.
-                client = _get_abs_client(server, force_new=True)
-                remote = None if finished else client.get_user_progress(item_id)
+            # A stale cached token gets one fresh login (see _abs_user_progress).
+            remote = None if finished else _abs_user_progress(server, item_id)
+            client = _get_abs_client(server)
 
             if remote and not remote.get("finished"):
                 remote_cumulative = remote.get("position_seconds", 0.0)
@@ -184,13 +207,12 @@ def pull_progress(book_id: str) -> Optional[Dict[str, Any]]:
             return None
 
         if server.type == "plex":
-            client = PlexClient(server.url, server.api_key)
+            client = _get_plex_client(server)
             return client.pull_progress(book_id, book.chapters or [])
 
         if server.type == "audiobookshelf":
-            client = _get_abs_client(server)
             item_id = book_id.replace("abs_", "", 1)
-            remote = client.get_user_progress(item_id)
+            remote = _abs_user_progress(server, item_id)
             if not remote:
                 return None
             chapter_index, position = _split_cumulative(book.chapters or [], remote.get("position_seconds", 0.0))

@@ -85,4 +85,20 @@ class AudookMathTest {
         assertEquals(false, AudookMath.embeddedChapterEnded(130_000L, 120_000L, false))
         assertEquals(false, AudookMath.embeddedChapterEnded(130_000L, null, true))
     }
+
+    // ---- network error retry ----
+
+    @Test fun onlyNetworkErrorsAreRetried() {
+        assertTrue(AudookMath.isRetryableNetworkError(2001))
+        assertTrue(AudookMath.isRetryableNetworkError(2002))
+        assertTrue(AudookMath.isRetryableNetworkError(2004))
+        assertTrue(!AudookMath.isRetryableNetworkError(2005))
+        assertTrue(!AudookMath.isRetryableNetworkError(4001))
+    }
+
+    @Test fun retryDelayDoubles() {
+        assertEquals(2_000L, AudookMath.retryDelayMs(0, 2_000L))
+        assertEquals(4_000L, AudookMath.retryDelayMs(1, 2_000L))
+        assertEquals(16_000L, AudookMath.retryDelayMs(3, 2_000L))
+    }
 }

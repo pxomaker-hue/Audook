@@ -165,3 +165,18 @@ input[type="checkbox"] {
   flex: 1;
   min-width: 0;
 }
+
+/* Descriptions and bios rendered from HTML (components/RichText.tsx). */
+.rich-text p,
+.rich-text ul,
+.rich-text ol,
+.rich-text blockquote {
+  margin: 0 0 0.75em;
+}
+.rich-text > :last-child {
+  margin-bottom: 0;
+}
+.rich-text ul,
+.rich-text ol {
+  padding-left: 1.4em;
+}

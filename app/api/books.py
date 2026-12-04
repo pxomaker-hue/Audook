@@ -9,17 +9,52 @@ from app.api.context import services
 from app.api.errors import internal_error
 from app.api.sources import public_cover_url, public_photo_url, redact_chapters
 from app.api.helpers import format_chapter_title
-from app.database import BookRepository, BookmarkRepository, ReadingProgressRepository, ServerRepository, get_session
+from app.database import BookRepository, BookmarkRepository, ReadingProgressRepository, ServerRepository, get_session, remove_session
 from app.database.models import Book as DbBook
 from app.sync import progress_sync
 from app.utils import audio_loudness, logger, online_metadata
 
 bp = Blueprint('books', __name__)
 
+# How long opening a book may wait for the source server's progress before
+# answering with the local one (the check then finishes in the background
+# and the next open picks it up).
+RECONCILE_BUDGET_SECONDS = 1.5
+_reconciling = set()
+_reconciling_lock = threading.Lock()
+
+
+def _reconcile_with_budget(book_id):
+    """Runs progress_sync.reconcile_progress in a thread and waits at most
+    RECONCILE_BUDGET_SECONDS for it: a slow or unreachable source server
+    used to hold the book page until its request timed out."""
+    with _reconciling_lock:
+        if book_id in _reconciling:
+            return
+        _reconciling.add(book_id)
+
+    def run():
+        try:
+            progress_sync.reconcile_progress(book_id)
+        except Exception as e:
+            logger.warning(f"Failed to reconcile progress for {book_id}: {e}")
+        finally:
+            remove_session()
+            with _reconciling_lock:
+                _reconciling.discard(book_id)
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(RECONCILE_BUDGET_SECONDS)
+
 
 # Library endpoints
 @bp.route('/api/books', methods=['GET'])
 def get_books():
+    # ?light=1: without the description and author bio of every book, by
+    # far the bulk of the payload, which the library grids never show (the
+    # book page fetches /api/books/<id>). Full by default for older apps.
+    light = request.args.get('light') == '1'
     try:
         books = services.library.get_all_books()
         session = get_session()
@@ -48,7 +83,7 @@ def get_books():
                 if 0 <= chapter_index < len(book.chapters):
                     current_chapter_title = format_chapter_title(chapter_index, book.chapters[chapter_index].get('title'))
 
-            result.append({
+            entry = {
                 'id': book.id,
                 'title': book.title,
                 'author': book.author,
@@ -66,7 +101,11 @@ def get_books():
                 'has_bookmark': book.id in bookmarked_ids,
                 'author_bio': book.metadata.get('author_bio'),
                 'author_photo': public_photo_url(book.id, book.metadata.get('author_photo'))
-            })
+            }
+            if light:
+                del entry['description']
+                del entry['author_bio']
+            result.append(entry)
         return jsonify(result)
     except Exception as e:
         logger.exception(f"Failed to get books: {e}")
@@ -79,10 +118,7 @@ def get_book_details(book_id):
         if not book:
             return jsonify({'error': 'Book not found'}), 404
 
-        try:
-            progress_sync.reconcile_progress(book_id)
-        except Exception as e:
-            logger.warning(f"Failed to reconcile progress before returning book details: {e}")
+        _reconcile_with_budget(book_id)
 
         session = get_session()
         progress_repo = ReadingProgressRepository(session)

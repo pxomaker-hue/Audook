@@ -12,8 +12,21 @@ export function attachApiToken<T extends { url?: string; headers: { set: (name: 
   return config;
 }
 
+// A read the NAS never answers (stalled connection, server overloaded) used
+// to leave the page loading forever. GETs now give up after this delay and
+// go through retryRequest below; writes keep no limit, since a scan or an
+// online metadata match can legitimately take longer.
+export const GET_TIMEOUT_MS = 20000;
+
+export function applyDefaultTimeout<T extends { method?: string; timeout?: number }>(config: T): T {
+  const method = String(config.method || 'get').toLowerCase();
+  if (method === 'get' && !config.timeout) config.timeout = GET_TIMEOUT_MS;
+  return config;
+}
+
 export function installApiAuth(): void {
   axios.interceptors.request.use(attachApiToken);
+  axios.interceptors.request.use(applyDefaultTimeout);
 }
 
 // Transient failures (Wi-Fi <-> mobile data switch, VPN handshake, NAS waking
