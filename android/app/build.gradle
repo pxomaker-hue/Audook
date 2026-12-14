@@ -53,7 +53,10 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled false
+            // R8: drops unused code and resources (smaller APK). Capacitor ships the
+            // keep rules for plugins; proguard-rules.pro adds what we load by name.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (hasKeystoreProperties) {
                 signingConfig signingConfigs.release

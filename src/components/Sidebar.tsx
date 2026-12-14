@@ -29,21 +29,26 @@ const Sidebar: React.FC = () => {
         </div>
       </div>
       <nav className="sidebar-nav">
-        <Link to="/" className={`nav-item ${isActive('/') ? 'active' : ''}`} title="Bibliothèque">
-          <LayoutGrid size={20} />
+        <Link to="/" className={`nav-item ${isActive('/') ? 'active' : ''}`} title="Bibliothèque" aria-label="Bibliothèque">
+          <LayoutGrid size={20} aria-hidden="true" />
+          <span className="nav-label">Bibliothèque</span>
         </Link>
-        <Link to="/collections" className={`nav-item ${isActive('/collections') ? 'active' : ''}`} title="Collections">
-          <Library size={20} />
+        <Link to="/collections" className={`nav-item ${isActive('/collections') ? 'active' : ''}`} title="Collections" aria-label="Collections">
+          <Library size={20} aria-hidden="true" />
+          <span className="nav-label">Collections</span>
         </Link>
-        <Link to="/explore" className={`nav-item ${isActive('/explore') ? 'active' : ''}`} title="Découvrir">
-          <Compass size={20} />
+        <Link to="/explore" className={`nav-item ${isActive('/explore') ? 'active' : ''}`} title="Découvrir" aria-label="Découvrir">
+          <Compass size={20} aria-hidden="true" />
+          <span className="nav-label">Découvrir</span>
         </Link>
-        <Link to="/history" className={`nav-item ${isActive('/history') ? 'active' : ''}`} title="Historique">
-          <History size={20} />
+        <Link to="/history" className={`nav-item ${isActive('/history') ? 'active' : ''}`} title="Historique" aria-label="Historique">
+          <History size={20} aria-hidden="true" />
+          <span className="nav-label">Historique</span>
         </Link>
         <div className="sidebar-spacer" />
-        <Link to="/settings" className={`nav-item ${isActive('/settings') ? 'active' : ''}`} title="Paramètres">
-          <Settings size={20} />
+        <Link to="/settings" className={`nav-item ${isActive('/settings') ? 'active' : ''}`} title="Paramètres" aria-label="Paramètres">
+          <Settings size={20} aria-hidden="true" />
+          <span className="nav-label">Paramètres</span>
         </Link>
       </nav>
     </div>

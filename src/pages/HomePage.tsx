@@ -10,6 +10,7 @@ import CoverImage from '../components/CoverImage';
 import { isCapacitorPlatform } from '../native/platform';
 import { mobilePlayerStore } from '../native/mobilePlayerStore';
 import { usePolling } from '../hooks/usePolling';
+import GeneratedCover from '../components/GeneratedCover';
 
 const SORT_STORAGE_KEY = 'audook_library_sort';
 
@@ -377,9 +378,9 @@ const HomePage: React.FC = () => {
     <div key={book.id} className="book-card" onClick={() => navigate(`/book/${book.id}`)}>
       <div className="book-card-cover">
         {book.cover_url ? (
-          <CoverImage bookId={book.id} coverUrl={book.cover_url} alt={book.title} />
+          <CoverImage bookId={book.id} coverUrl={book.cover_url} alt={book.title} fallback={<GeneratedCover title={book.title} author={book.author} />} />
         ) : (
-          <span>📚</span>
+          <GeneratedCover title={book.title} author={book.author} />
         )}
         <span className="book-card-badge">{formatDuration(book.duration)}</span>
         {book.is_finished && (

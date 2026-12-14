@@ -299,3 +299,53 @@
   color: var(--text-primary);
   margin-top: 4px;
 }
+
+/* Typographic cover for books without artwork (GeneratedCover). Sizes follow
+   the cover's own width (container units), from thumbnails to the hero. */
+.generated-cover {
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12% 11%;
+  box-sizing: border-box;
+  text-align: left;
+  overflow: hidden;
+}
+
+.generated-cover-title {
+  font-size: clamp(11px, 12cqw, 30px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.generated-cover-author {
+  padding-top: 6px;
+  border-top: 1px solid currentColor;
+  font-size: clamp(8px, 7cqw, 15px);
+  font-weight: 500;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.generated-cover.compact {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.generated-cover-initial {
+  font-size: clamp(12px, 45cqw, 40px);
+  font-weight: 800;
+}

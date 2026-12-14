@@ -11,6 +11,7 @@ import ChapterList from './bookDetail/ChapterList';
 import { BookDetail } from './bookDetail/types';
 import './BookDetailPage.css';
 import RichText from '../components/RichText';
+import GeneratedCover from '../components/GeneratedCover';
 
 const formatDuration = (seconds: number) => {
   const hours = Math.floor(seconds / 3600);
@@ -100,9 +101,10 @@ const BookDetailPage: React.FC = () => {
               coverUrl={book.cover_url}
               alt={book.title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              fallback={<GeneratedCover title={book.title} author={book.author} />}
             />
           ) : (
-            <div className="bd-cover-placeholder" aria-hidden="true">📚</div>
+            <GeneratedCover title={book.title} author={book.author} />
           )}
         </div>
 

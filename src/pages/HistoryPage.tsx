@@ -4,6 +4,7 @@ import { Trash2 } from 'lucide-react';
 import axios from 'axios';
 import { getApiBase } from '../config';
 import CoverImage from '../components/CoverImage';
+import GeneratedCover from '../components/GeneratedCover';
 
 interface HistoryEntry {
   session_id: number;
@@ -157,9 +158,9 @@ const HistoryPage: React.FC = () => {
                 }}
               >
                 {entry.cover_url ? (
-                  <CoverImage bookId={entry.book_id} coverUrl={entry.cover_url} alt={entry.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <CoverImage bookId={entry.book_id} coverUrl={entry.cover_url} alt={entry.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} fallback={<GeneratedCover title={entry.title} compact />} />
                 ) : (
-                  '📚'
+                  <GeneratedCover title={entry.title} compact />
                 )}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>

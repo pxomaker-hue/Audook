@@ -176,3 +176,15 @@ def test_servers_list_hide_and_delete(client, seed_book):
 def test_add_server_rejects_unknown_type(client, db):
     response = client.post("/api/servers", json={"type": "bogus", "name": "x", "url": "http://x"})
     assert response.status_code == 400
+
+
+def test_unchanged_book_list_answers_304(client, seed_book):
+    seed_book()
+    first = client.get("/api/books?light=1")
+    etag = first.headers["ETag"]
+    assert first.headers["Cache-Control"] == "no-cache"
+    again = client.get("/api/books?light=1", headers={"If-None-Match": etag})
+    assert again.status_code == 304 and again.data == b""
+    client.post("/api/books/b1/finished", json={"finished": True})
+    changed = client.get("/api/books?light=1", headers={"If-None-Match": etag})
+    assert changed.status_code == 200

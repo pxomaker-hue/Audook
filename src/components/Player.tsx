@@ -11,6 +11,7 @@ import { isCapacitorPlatform } from '../native/platform';
 import { useCoverBlobUrl } from '../hooks/useCoverBlobUrl';
 import { expandedPlayerStore, useExpandedPlayer } from '../native/expandedPlayerStore';
 import { richTextToPlain } from '../richText';
+import GeneratedCover from './GeneratedCover';
 
 // Mirrors the window.electron?.miniPlayer capability-check pattern used
 // elsewhere in this file.
@@ -114,13 +115,8 @@ const Player: React.FC = () => {
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   })();
 
-  if (!state.currentBook) {
-    return (
-      <div className="player">
-        <div className="player-empty">Sélectionnez un livre pour commencer</div>
-      </div>
-    );
-  }
+  // Nothing loaded: no empty panel, the library gets the whole width.
+  if (!state.currentBook) return null;
 
 
   const moreMenu = (buttonSize?: number) => (
@@ -332,7 +328,7 @@ const Player: React.FC = () => {
             {coverSrc ? (
               <img src={coverSrc} alt={state.currentBook.title} />
             ) : (
-              <span>📚</span>
+              <GeneratedCover title={state.currentBook.title} author={state.currentBook.author} />
             )}
           </div>
         </div>
@@ -475,7 +471,7 @@ const Player: React.FC = () => {
                 {coverSrc ? (
                   <img src={coverSrc} alt={state.currentBook.title} />
                 ) : (
-                  <span>📚</span>
+                  <GeneratedCover title={state.currentBook.title} compact />
                 )}
               </div>
 
@@ -555,7 +551,7 @@ const Player: React.FC = () => {
               {coverSrc ? (
                 <img src={coverSrc} alt={state.currentBook.title} />
               ) : (
-                <span>📚</span>
+                <GeneratedCover title={state.currentBook.title} compact />
               )}
             </div>
 

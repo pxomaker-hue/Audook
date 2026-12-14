@@ -106,7 +106,13 @@ def get_books():
                 del entry['description']
                 del entry['author_bio']
             result.append(entry)
-        return jsonify(result)
+        # The library screens poll this list: an unchanged library answers
+        # 304 with no body (the browser/WebView revalidates with the ETag and
+        # reuses its cached copy), instead of resending every book.
+        response = jsonify(result)
+        response.add_etag()
+        response.headers['Cache-Control'] = 'no-cache'
+        return response.make_conditional(request)
     except Exception as e:
         logger.exception(f"Failed to get books: {e}")
         return internal_error()
