@@ -1,1 +1,1 @@
-Nouveau style plus épuré : temps restant sur les livres en cours, auteurs en rangée, jaquettes générées pour les livres qui n'en ont pas, lecteur repensé. Fiche livre avec un seul bouton Lire/Pause, navigation en bas sur téléphone. Corrige la fusion de livres locaux au même nom de dossier et le scan qui annonçait un échec. Sécurité renforcée.
+Bouton lecture/pause plus lisible : noir à l'arrêt, jaune et pulsant pendant la lecture. Comprend aussi tout le nouveau style de la 1.0.9.

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.10
+- Lecteur : bouton lecture/pause noir à l'arrêt, jaune avec pulsation pendant la lecture, sans cercle noir après un appui.
+
 ## 1.0.9
 - Nouveau style « Audook affiné » : cartes « Reprendre l'écoute » avec le temps restant, rangée d'auteurs, jaquettes carrées, lecteur avec le chapitre en titre et le rappel livre · tome · auteur.
 - Livres sans jaquette (ou dont la jaquette ne charge pas) : jaquette générée avec le titre et l'auteur.
