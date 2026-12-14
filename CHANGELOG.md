@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9
+- Nouveau style « Audook affiné » : cartes « Reprendre l'écoute » avec le temps restant, rangée d'auteurs, jaquettes carrées, lecteur avec le chapitre en titre et le rappel livre · tome · auteur.
+- Livres sans jaquette (ou dont la jaquette ne charge pas) : jaquette générée avec le titre et l'auteur.
+- Fiche livre : un seul bouton Lire / Reprendre / Pause et un menu « Plus d'actions ».
+- Téléphone : barre de navigation en bas avec libellés ; panneau lecteur masqué quand rien ne joue.
+- Corrige deux livres locaux au même nom de dossier qui fusionnaient (progression conservée), le scan manuel qui annonçait un échec et les initiales d'auteur invisibles.
+- Sécurité : Electron 44.12.2, Content-Security-Policy. Bibliothèque renvoyée en 304 quand rien n'a changé. APK minifié (R8).
+- Réglages : retrait des options « Volume par défaut » et « Synchronisation automatique », qui n'avaient aucun effet.
+
 ## 1.0.8
 - Mises à jour : proposition automatique dans une fenêtre (« Plus tard » = 24 h), progression du téléchargement avec annulation, puis confirmation avant l'installation.
 - Windows : l'installeur téléchargé est enfin lancé (il était tué avec le serveur interne à la fermeture de l'appli) ; Audook ne peut plus être lancé deux fois (un second serveur cassait les deux fenêtres).
