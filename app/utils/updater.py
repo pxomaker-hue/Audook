@@ -16,6 +16,7 @@ import json
 import os
 import re
 import tempfile
+import time
 
 import requests
 from cryptography.exceptions import InvalidSignature
@@ -116,37 +117,68 @@ class Cancelled(UpdateError):
     pass
 
 
-def download(asset, dest_dir=None, on_progress=None, cancel_event=None):
+MAX_STALLED_ATTEMPTS = 6  # consecutive attempts without receiving a single byte
+
+
+def download(asset, dest_dir=None, on_progress=None, cancel_event=None, retry_delay=2.0):
     """Download `asset` (from check()) and verify size + SHA-256. Returns the file path.
+
+    A dropped or stalled connection ("Read timed out") is resumed where it stopped with an
+    HTTP Range request instead of failing the whole (~300 MB) download. It only gives up
+    after MAX_STALLED_ATTEMPTS attempts in a row that received nothing.
 
     on_progress(received, total) is called as bytes arrive; setting cancel_event
     (a threading.Event) aborts the download with Cancelled."""
     dest_dir = dest_dir or tempfile.mkdtemp(prefix='audook-update-')
     path = os.path.join(dest_dir, asset['file'])
+    size = asset['size']
     digest = hashlib.sha256()
     total = 0
+    stalled = 0
+    last_error = None
     try:
-        # (connect, read) timeouts: a stalled transfer fails instead of hanging forever.
-        with requests.get(asset['url'], stream=True, timeout=(15, 60)) as resp:
-            resp.raise_for_status()
-            with open(path, 'wb') as out:
-                for chunk in resp.iter_content(1024 * 256):
-                    if cancel_event is not None and cancel_event.is_set():
+        with open(path, 'wb') as out:
+            while total < size:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise Cancelled('Téléchargement annulé')
+                before = total
+                headers = {'Range': f'bytes={total}-'} if total else {}
+                try:
+                    # (connect, read) timeouts: a stalled transfer is retried instead of hanging.
+                    with requests.get(asset['url'], stream=True, timeout=(15, 30), headers=headers) as resp:
+                        resp.raise_for_status()
+                        if total and resp.status_code != 206:
+                            # The server ignored the Range header: start over.
+                            out.seek(0)
+                            out.truncate()
+                            digest, total = hashlib.sha256(), 0
+                        for chunk in resp.iter_content(1024 * 256):
+                            if cancel_event is not None and cancel_event.is_set():
+                                raise Cancelled('Téléchargement annulé')
+                            total += len(chunk)
+                            if total > size:
+                                raise UpdateError('Fichier plus gros que prévu')
+                            digest.update(chunk)
+                            out.write(chunk)
+                            if on_progress:
+                                on_progress(total, size)
+                    if total < size:
+                        raise requests.ConnectionError('connexion fermée avant la fin du fichier')
+                except requests.RequestException as e:
+                    last_error = e
+                    stalled = 0 if total > before else stalled + 1
+                    if stalled >= MAX_STALLED_ATTEMPTS:
+                        raise UpdateError(f'Téléchargement impossible : {last_error}')
+                    out.flush()
+                    # Short pause before resuming (interrupted at once by a cancellation).
+                    if cancel_event is not None and cancel_event.wait(retry_delay * max(stalled, 1)):
                         raise Cancelled('Téléchargement annulé')
-                    total += len(chunk)
-                    if total > asset['size']:
-                        raise UpdateError('Fichier plus gros que prévu')
-                    digest.update(chunk)
-                    out.write(chunk)
-                    if on_progress:
-                        on_progress(total, asset['size'])
-    except requests.RequestException as e:
-        _remove(path)
-        raise UpdateError(f'Téléchargement impossible : {e}')
-    except UpdateError:
+                    if cancel_event is None and retry_delay:
+                        time.sleep(retry_delay * max(stalled, 1))
+    except (UpdateError, OSError):
         _remove(path)
         raise
-    if total != asset['size'] or digest.hexdigest() != asset['sha256']:
+    if total != size or digest.hexdigest() != asset['sha256']:
         _remove(path)
         raise UpdateError("Intégrité du fichier téléchargé non vérifiée (SHA-256)")
     return path

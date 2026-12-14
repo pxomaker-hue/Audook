@@ -60,9 +60,12 @@ class AudookUpdater(private val ctx: Context) {
             dir.listFiles()?.forEach { if (!it.name.startsWith(apk.name)) it.delete() }
             val part = File(dir, apk.name + ".part")
             var lastError: Exception? = null
-            // A few attempts, each resuming where the previous one stopped.
-            for (attempt in 0 until 4) {
+            // Each attempt resumes where the previous one stopped; give up only after
+            // MAX_STALLED attempts in a row that received nothing.
+            var stalled = 0
+            while (true) {
                 if (cancelRequested) throw Cancelled()
+                val before = if (part.exists()) part.length() else 0L
                 try {
                     fetch(url, part, size, onProgress)
                     lastError = null
@@ -73,9 +76,11 @@ class AudookUpdater(private val ctx: Context) {
                     part.delete()
                     throw e
                 } catch (e: Exception) {
-                    Log.w("AudookUpdater", "download attempt ${attempt + 1} failed", e)
+                    Log.w("AudookUpdater", "download attempt failed", e)
                     lastError = e
-                    Thread.sleep(2000L * (attempt + 1))
+                    stalled = if (part.length() > before) 0 else stalled + 1
+                    if (stalled >= MAX_STALLED) break
+                    Thread.sleep(2000L * maxOf(stalled, 1))
                 }
             }
             lastError?.let { throw Exception("Téléchargement impossible : " + (it.message ?: "erreur réseau")) }
@@ -97,7 +102,7 @@ class AudookUpdater(private val ctx: Context) {
         if (have == size) return
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 15000
-        conn.readTimeout = 60000
+        conn.readTimeout = 30000
         if (have > 0) conn.setRequestProperty("Range", "bytes=$have-")
         try {
             val code = conn.responseCode
@@ -216,5 +221,6 @@ class AudookUpdater(private val ctx: Context) {
     companion object {
         private const val CHANNEL = "audook_updates"
         private const val NOTIFICATION_ID = 7301
+        private const val MAX_STALLED = 6
     }
 }
