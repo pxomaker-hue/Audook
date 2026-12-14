@@ -1,1 +1,1 @@
-Chargement plus rapide (jaquettes en cache, liste allégée), meilleure stabilité réseau, lecture Android qui reprend seule après une coupure, et résumés affichés sans balises HTML.
+Mises à jour plus fiables : proposition automatique, progression du téléchargement et confirmation avant l'installation. Windows : l'installeur se lance enfin correctement et Audook ne peut plus être ouvert deux fois. Android : téléchargement qui reprend après une coupure.
