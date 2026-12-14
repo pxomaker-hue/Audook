@@ -1,5 +1,5 @@
 import SeekBar from './SeekBar';
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Play, Pause, SkipBack, SkipForward, Rewind, FastForward, ListMusic, Bookmark, Loader2, Check, PictureInPicture2, MoreHorizontal, ArrowLeft, Gauge, SlidersHorizontal, AudioLines, Activity, Cast, RefreshCw, X, Moon } from 'lucide-react';
 import { usePlayerState as useDesktopPlayerState, formatTime } from '../hooks/usePlayerState';
@@ -60,6 +60,9 @@ const Player: React.FC = () => {
   } = usePlayerState();
 
   const coverSrc = useCoverBlobUrl(state.currentBook?.id ?? '', state.currentBook?.cover_url);
+  // A cover that fails to load falls back to the generated one.
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  const showCover = !!coverSrc && coverSrc !== failedCover;
 
   // Compact bar's own "..." menu (bookmark + chapters) - separate from
   // PlayerMoreMenu (speed/equalizer/loudness/cast), which the compact bar
@@ -325,8 +328,8 @@ const Player: React.FC = () => {
             />
           )}
           <div className="player-cover">
-            {coverSrc ? (
-              <img src={coverSrc} alt={state.currentBook.title} />
+            {showCover ? (
+              <img src={coverSrc!} alt={state.currentBook.title} onError={() => setFailedCover(coverSrc)} />
             ) : (
               <GeneratedCover title={state.currentBook.title} author={state.currentBook.author} />
             )}
@@ -468,8 +471,8 @@ const Player: React.FC = () => {
                 onClick={() => expandedPlayerStore.setExpanded(true)}
                 title="Agrandir le lecteur"
               >
-                {coverSrc ? (
-                  <img src={coverSrc} alt={state.currentBook.title} />
+                {showCover ? (
+                  <img src={coverSrc!} alt={state.currentBook.title} onError={() => setFailedCover(coverSrc)} />
                 ) : (
                   <GeneratedCover title={state.currentBook.title} compact />
                 )}
@@ -548,8 +551,8 @@ const Player: React.FC = () => {
               style={{ cursor: 'pointer' }}
               title="Voir la page du livre"
             >
-              {coverSrc ? (
-                <img src={coverSrc} alt={state.currentBook.title} />
+              {showCover ? (
+                <img src={coverSrc!} alt={state.currentBook.title} onError={() => setFailedCover(coverSrc)} />
               ) : (
                 <GeneratedCover title={state.currentBook.title} compact />
               )}
