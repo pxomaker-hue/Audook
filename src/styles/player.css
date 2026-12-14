@@ -237,6 +237,8 @@
   height: 52px;
   background-color: var(--inverse-surface);
   color: var(--accent);
+  /* thin yellow edge so the dark button stays visible on the dark theme */
+  box-shadow: inset 0 0 0 1.5px rgba(255, 198, 41, 0.45);
 }
 
 .player-button.main:hover {
@@ -253,18 +255,28 @@
    so it doesn't fight the hover/active scale rules above. */
 @keyframes play-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(23, 22, 27, 0.45);
+    box-shadow: 0 0 0 0 rgba(255, 198, 41, 0.55);
   }
   70% {
-    box-shadow: 0 0 0 10px rgba(23, 22, 27, 0);
+    box-shadow: 0 0 0 12px rgba(255, 198, 41, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(23, 22, 27, 0);
+    box-shadow: 0 0 0 0 rgba(255, 198, 41, 0);
   }
 }
 
 .player-button.main.playing {
+  background-color: var(--accent);
+  color: var(--accent-ink);
   animation: play-pulse 2s ease-out infinite;
+}
+
+/* Paused: dark button with a yellow icon. Playing: yellow + pulse (above).
+   No focus ring on this button: after a tap it read as a black circle. */
+.player-button.main,
+.player-button.main:focus,
+.player-button.main:focus-visible {
+  outline: none;
 }
 
 .player-current-chapter {
@@ -347,8 +359,6 @@
 .player-full .player-button.main {
   width: 60px;
   height: 60px;
-  background-color: var(--accent);
-  color: var(--accent-ink);
 }
 
 .player-full .player-extra-row .player-button {
