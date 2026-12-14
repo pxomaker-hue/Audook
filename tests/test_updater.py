@@ -135,3 +135,40 @@ def test_background_download_job_reaches_ready(client, monkeypatch, tmp_path):
     assert state["state"] == "ready" and state["received"] == len(data)
     assert client.delete("/api/update/download").get_json()["state"] == "idle"
     updates._job.reset()
+
+
+class _StallingResp(_Resp):
+    """Sends `data` then times out, like a stalled connection."""
+    status_code = 200
+    def iter_content(self, n):
+        yield self.data
+        raise updater.requests.exceptions.ConnectionError("Read timed out.")
+
+
+def test_download_resumes_after_read_timeout(monkeypatch, tmp_path):
+    data = b"0123456789"
+    asset = {"file": "a.exe", "url": "https://x/a.exe", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    calls = []
+
+    def fake_get(url, headers=None, **k):
+        calls.append(headers or {})
+        if not headers:
+            return _StallingResp(data[:4])
+        resp = _Resp(data[int(headers["Range"][6:-1]):])
+        resp.status_code = 206
+        return resp
+
+    monkeypatch.setattr(updater.requests, "get", fake_get)
+    path = updater.download(asset, str(tmp_path), retry_delay=0)
+    assert open(path, "rb").read() == data
+    assert calls == [{}, {"Range": "bytes=4-"}]
+
+
+def test_download_gives_up_when_nothing_arrives(monkeypatch, tmp_path):
+    asset = {"file": "a.exe", "url": "https://x/a.exe", "size": 10, "sha256": "a" * 64}
+    def boom(*a, **k):
+        raise updater.requests.exceptions.ReadTimeout("Read timed out.")
+    monkeypatch.setattr(updater.requests, "get", boom)
+    with pytest.raises(updater.UpdateError):
+        updater.download(asset, str(tmp_path), retry_delay=0)
+    assert not (tmp_path / "a.exe").exists()
