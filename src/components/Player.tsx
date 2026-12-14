@@ -12,6 +12,7 @@ import { useCoverBlobUrl } from '../hooks/useCoverBlobUrl';
 import { expandedPlayerStore, useExpandedPlayer } from '../native/expandedPlayerStore';
 import { richTextToPlain } from '../richText';
 import GeneratedCover from './GeneratedCover';
+import { bookReminder } from '../authorAvatar';
 
 // Mirrors the window.electron?.miniPlayer capability-check pattern used
 // elsewhere in this file.
@@ -321,12 +322,6 @@ const Player: React.FC = () => {
           style={{ cursor: 'pointer' }}
           title="Voir la page du livre"
         >
-          {coverSrc && (
-            <div
-              className="player-cover-glow"
-              style={{ backgroundImage: `url(${coverSrc})` }}
-            />
-          )}
           <div className="player-cover">
             {showCover ? (
               <img src={coverSrc!} alt={state.currentBook.title} onError={() => setFailedCover(coverSrc)} />
@@ -339,7 +334,7 @@ const Player: React.FC = () => {
         {state.currentChapterTitle && (
           <div className="player-current-chapter">{state.currentChapterTitle}</div>
         )}
-        <div className="player-author">{state.currentBook.author}</div>
+        <div className="player-author">{bookReminder(state.currentBook)}</div>
 
         {state.currentBook.description && (
           <div className="player-description">{richTextToPlain(state.currentBook.description)}</div>

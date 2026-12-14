@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Play, RefreshCw, User, X, Bookmark, ChevronDown, Check } from 'lucide-react';
 import axios from 'axios';
 import AuthorPhoto from '../components/AuthorPhoto';
-import { avatarStyle, initials } from '../authorAvatar';
+import { avatarStyle, initials, primaryAuthor } from '../authorAvatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { getApiBase } from '../config';
 import CoverImage from '../components/CoverImage';
@@ -69,6 +69,14 @@ const formatDuration = (seconds: number) => {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   return hours > 0 ? `${hours}h${minutes.toString().padStart(2, '0')}` : `${minutes}min`;
+};
+
+// "reste 8 h 55" from the book's length and progress.
+const formatRemaining = (duration: number, percent: number) => {
+  const left = Math.max(0, Math.round(duration * (1 - (percent || 0) / 100)));
+  const hours = Math.floor(left / 3600);
+  const minutes = Math.floor((left % 3600) / 60);
+  return hours > 0 ? `reste ${hours} h ${minutes.toString().padStart(2, '0')}` : `reste ${minutes} min`;
 };
 
 // The sort key used for "Par séries": the series name when set, otherwise a
@@ -375,7 +383,11 @@ const HomePage: React.FC = () => {
   }, [sortMode, collections, filteredBooks]);
 
   const renderBookCard = (book: Book, discreet = false) => (
-    <div key={book.id} className="book-card" onClick={() => navigate(`/book/${book.id}`)}>
+    <div
+      key={book.id}
+      className={`book-card ${discreet ? '' : 'book-card--featured'}`}
+      onClick={() => navigate(`/book/${book.id}`)}
+    >
       <div className="book-card-cover">
         {book.cover_url ? (
           <CoverImage bookId={book.id} coverUrl={book.cover_url} alt={book.title} fallback={<GeneratedCover title={book.title} author={book.author} />} />
@@ -394,32 +406,40 @@ const HomePage: React.FC = () => {
           </span>
         )}
         <div className="book-card-overlay">
-          <button className="play-button" onClick={(e) => handlePlayBook(e, book.id)} title="Lire">
+          <button className="play-button" onClick={(e) => handlePlayBook(e, book.id)} title="Lire" aria-label={`Lire ${book.title}`}>
             <Play size={18} fill="currentColor" />
           </button>
         </div>
-        {book.progress_percent > 0 && (
-          <>
-            {!discreet && (
-              <button
-                className={`book-card-dismiss ${isCapacitorPlatform ? 'book-card-dismiss-mobile' : ''}`}
-                onClick={(e) => handleDismissProgress(e, book.id)}
-                title="Retirer de Reprendre l'écoute"
-              >
-                <X size={12} />
-              </button>
-            )}
-            <div className="book-card-progress-bar">
-              <div className="book-card-progress-fill" style={{ width: `${book.progress_percent}%` }} />
-            </div>
-          </>
+        {book.progress_percent > 0 && !discreet && (
+          <button
+            className={`book-card-dismiss ${isCapacitorPlatform ? 'book-card-dismiss-mobile' : ''}`}
+            onClick={(e) => handleDismissProgress(e, book.id)}
+            title="Retirer de Reprendre l'écoute"
+            aria-label="Retirer de Reprendre l'écoute"
+          >
+            <X size={12} />
+          </button>
+        )}
+        {book.progress_percent > 0 && discreet && (
+          <div className="book-card-progress-bar">
+            <div className="book-card-progress-fill" style={{ width: `${book.progress_percent}%` }} />
+          </div>
         )}
       </div>
+      {/* Featured cards: the progress sits right under the cover, outside it. */}
+      {!discreet && (
+        <div className="book-card-progress-strip">
+          <div className="book-card-progress-fill" style={{ width: `${book.progress_percent}%` }} />
+        </div>
+      )}
       <div className="book-card-info">
         <div className="book-card-title">{book.title}</div>
         <div className="book-card-author">{book.author}</div>
-        {!discreet && book.current_chapter_title && (
-          <div className="book-card-chapter">{book.current_chapter_title}</div>
+        {discreet ? null : (
+          <div className="book-card-meta">
+            <span className="book-card-chapter">{book.current_chapter_title || ''}</span>
+            <span className="book-card-remaining">{formatRemaining(book.duration, book.progress_percent)}</span>
+          </div>
         )}
       </div>
     </div>
@@ -484,7 +504,10 @@ const HomePage: React.FC = () => {
         <>
           {inProgressBooks.length > 0 && (
             <>
-              <h2 className="section-title">Reprendre l'écoute</h2>
+              <div className="section-head">
+                <h2 className="section-title">Reprendre l'écoute</h2>
+                <span>{inProgressBooks.length} {inProgressBooks.length > 1 ? 'livres en cours' : 'livre en cours'}</span>
+              </div>
               <div className="books-grid books-grid--featured">
                 {inProgressBooks.map(b => renderBookCard(b, false))}
               </div>
@@ -493,23 +516,25 @@ const HomePage: React.FC = () => {
 
           {topAuthors.length > 0 && (
             <>
-              <h2 className="section-title">Tri par auteurs</h2>
-              <div className="authors-grid">
+              <div className="section-head">
+                <h2 className="section-title">Auteurs</h2>
+                <button type="button" className="section-link" onClick={() => navigate('/explore')}>Tout voir</button>
+              </div>
+              <div className="authors-strip">
                 {topAuthors.map(({ author, count, photo }, i) => (
-                  <div
+                  <button
+                    type="button"
                     key={author}
-                    className="author-row"
+                    className="author-tile"
+                    title={author}
                     onClick={() => navigate(`/author/${encodeURIComponent(author)}`)}
                   >
-                    <div
-                      className="author-avatar"
-                      style={photo ? undefined : avatarStyle(i)}
-                    >
-                      {photo ? <AuthorPhoto src={photo} alt={author} /> : (initials(author) || '?')}
-                    </div>
-                    <div className="author-name">{author}</div>
-                    <div className="author-count">{count}</div>
-                  </div>
+                    <span className="author-avatar" style={photo ? undefined : avatarStyle(i)}>
+                      {photo ? <AuthorPhoto src={photo} alt={author} /> : (initials(primaryAuthor(author)) || '?')}
+                    </span>
+                    <span className="author-tile-name">{primaryAuthor(author)}</span>
+                    <span className="author-tile-count">{count} {count > 1 ? 'livres' : 'livre'}</span>
+                  </button>
                 ))}
               </div>
             </>
@@ -553,7 +578,9 @@ const HomePage: React.FC = () => {
           ) : (sortMode === 'series' || sortMode === 'genre') && seriesGroups ? (
             seriesGroups.map(group => (
               <div key={group.key} style={{ marginBottom: '30px' }}>
-                <h3 className="library-group-title">{group.key}</h3>
+                <h3 className="library-group-title">
+                  {group.key} <span>{group.books.length} {group.books.length > 1 ? 'livres' : 'livre'}</span>
+                </h3>
                 <div className="books-grid">
                   {group.books.map(b => renderBookCard(b, true))}
                 </div>
@@ -562,7 +589,9 @@ const HomePage: React.FC = () => {
           ) : sortMode === 'collection' && collectionGroups ? (
             collectionGroups.map(group => (
               <div key={group.key} style={{ marginBottom: '30px' }}>
-                <h3 className="library-group-title">{group.key}</h3>
+                <h3 className="library-group-title">
+                  {group.key} <span>{group.books.length} {group.books.length > 1 ? 'livres' : 'livre'}</span>
+                </h3>
                 <div className="books-grid">
                   {group.books.map(b => renderBookCard(b, true))}
                 </div>

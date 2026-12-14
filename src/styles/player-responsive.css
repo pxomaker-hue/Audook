@@ -432,3 +432,23 @@
   font-weight: 600;
   line-height: 1;
 }
+
+@media (max-width: 600px) {
+  .book-card-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .authors-strip {
+    gap: 12px;
+  }
+
+  .author-tile {
+    flex-basis: 88px;
+  }
+
+  .author-tile .author-avatar {
+    width: 64px;
+    height: 64px;
+  }
+}

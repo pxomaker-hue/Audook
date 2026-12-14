@@ -18,3 +18,16 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map(p => p[0]?.toUpperCase())
     .join('');
+
+// "Zogarth, Astrid Vallet - traducteur" -> "Zogarth": the first credited name,
+// for display only (author pages still match the full string).
+export const primaryAuthor = (author: string | null | undefined) =>
+  (author || '').split(/\s*[,;&]\s*|\s+-\s+/)[0].trim() || (author || '');
+
+// "Primal Hunter · Tome 5 · Zogarth" - reminder line under a chapter title.
+export const bookReminder = (book: { title: string; author?: string | null; series_sequence?: string | number | null }) =>
+  [
+    book.title,
+    book.series_sequence != null && book.series_sequence !== '' ? `Tome ${book.series_sequence}` : null,
+    primaryAuthor(book.author) || null,
+  ].filter(Boolean).join(' · ');
