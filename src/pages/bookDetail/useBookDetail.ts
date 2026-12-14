@@ -19,6 +19,7 @@ export function useBookDetail(id: string | undefined) {
   const [loading, setLoading] = useState(true);
   const [activeChapterIndex, setActiveChapterIndex] = useState<number | null>(null);
   const [activePosition, setActivePosition] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const [togglingFinished, setTogglingFinished] = useState(false);
   const [startingCleanAudio, setStartingCleanAudio] = useState(false);
@@ -60,8 +61,10 @@ export function useBookDetail(id: string | undefined) {
       if (local.currentBook?.id === id) {
         setActiveChapterIndex(local.currentChapterIndex);
         setActivePosition(local.position);
+        setIsPlaying(local.isPlaying);
       } else {
         setActiveChapterIndex(null);
+        setIsPlaying(false);
       }
       return;
     }
@@ -71,8 +74,10 @@ export function useBookDetail(id: string | undefined) {
       if (response.data.currentBook?.id === id) {
         setActiveChapterIndex(response.data.currentChapterIndex ?? null);
         setActivePosition(response.data.position ?? 0);
+        setIsPlaying(!!response.data.is_playing);
       } else {
         setActiveChapterIndex(null);
+        setIsPlaying(false);
       }
     } catch (error) {
       console.error('Failed to get player state:', error);
@@ -115,6 +120,20 @@ export function useBookDetail(id: string | undefined) {
       console.error(`Failed to ${label}:`, error);
     } finally {
       setBusy(false);
+    }
+  };
+
+  // Pauses or resumes this book when it's the one loaded in the player.
+  const togglePause = async () => {
+    try {
+      if (isCapacitorPlatform) {
+        await mobilePlayerStore.togglePlayPause();
+      } else {
+        await axios.post(`${apiBase}/player/${isPlaying ? 'pause' : 'resume'}`);
+      }
+      setIsPlaying(!isPlaying);
+    } catch (error) {
+      console.error('Failed to toggle playback:', error);
     }
   };
 
@@ -190,6 +209,8 @@ export function useBookDetail(id: string | undefined) {
     refresh,
     activeChapterIndex,
     activePosition,
+    isPlaying,
+    togglePause,
     busy: { togglingFinished, startingCleanAudio, togglingCleanedAudio, resumingBookmarkId },
     play,
     toggleFinished,

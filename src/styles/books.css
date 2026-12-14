@@ -299,3 +299,189 @@
   color: var(--text-primary);
   margin-top: 4px;
 }
+
+/* Typographic cover for books without artwork (GeneratedCover). Sizes follow
+   the cover's own width (container units), from thumbnails to the hero. */
+.generated-cover {
+  container-type: inline-size;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12% 11%;
+  box-sizing: border-box;
+  text-align: left;
+  overflow: hidden;
+}
+
+.generated-cover-title {
+  font-size: clamp(11px, 12cqw, 30px);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.generated-cover-author {
+  padding-top: 6px;
+  border-top: 1px solid currentColor;
+  font-size: clamp(8px, 7cqw, 15px);
+  font-weight: 500;
+  opacity: 0.85;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.generated-cover.compact {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.generated-cover-initial {
+  font-size: clamp(12px, 45cqw, 40px);
+  font-weight: 800;
+}
+
+/* ---- "Audook affiné" home ---------------------------------------------- */
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 34px 0 16px;
+}
+
+.section-head .section-title {
+  margin: 0;
+}
+
+.books-grid--featured {
+  margin-top: 0;
+}
+
+.section-head > span,
+.section-link {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.section-link {
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 0;
+}
+
+.section-link:hover {
+  color: var(--text-primary);
+}
+
+/* Every cover is square (audiobook artwork). */
+.book-card-cover {
+  aspect-ratio: 1 / 1;
+}
+
+/* Featured ("Reprendre l'écoute"): white card, cover to the edge, soft shadow. */
+.book-card--featured {
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(23, 22, 27, 0.04), 0 6px 18px rgba(23, 22, 27, 0.05);
+}
+
+.book-card--featured:hover {
+  box-shadow: 0 2px 4px rgba(23, 22, 27, 0.05), 0 12px 28px rgba(23, 22, 27, 0.08);
+}
+
+.book-card--featured .book-card-overlay {
+  background: none;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 12px;
+}
+
+.book-card--featured .play-button {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.book-card-progress-strip {
+  height: 4px;
+  background-color: var(--surface-muted);
+}
+
+.book-card--featured .book-card-title {
+  font-size: 15px;
+}
+
+.book-card--featured .book-card-author {
+  font-size: 13px;
+}
+
+.book-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.book-card-meta .book-card-chapter {
+  margin-top: 0;
+  font-size: 12px;
+}
+
+.book-card-remaining {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Library grid: no box, the cover carries the card. */
+.book-card:not(.book-card--featured) {
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.book-card:not(.book-card--featured) .book-card-cover {
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(23, 22, 27, 0.12);
+}
+
+.book-card:not(.book-card--featured) .book-card-info {
+  padding: 10px 2px 0;
+}
+
+.book-card:not(.book-card--featured) .book-card-title {
+  font-size: 14px;
+}
+
+.library-group-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-transform: none;
+  letter-spacing: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.library-group-title span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+.top-bar + .section-head {
+  margin-top: 0;
+}

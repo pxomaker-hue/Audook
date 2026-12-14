@@ -3,7 +3,9 @@ Local audiobook folder scanner
 Recursively scan folders for audiobook files
 """
 
+import hashlib
 import re
+from collections import Counter
 from pathlib import Path
 from typing import List, Optional
 
@@ -16,6 +18,16 @@ from app.utils.chapters import read_embedded_chapters
 
 # Supported audio formats
 AUDIO_EXTENSIONS = {'.mp3', '.m4b', '.m4a', '.flac', '.ogg', '.wav', '.aac', '.opus'}
+
+
+def local_book_id(folder: Path, root: Optional[Path] = None) -> str:
+    """Id of a local-folder book: `local_<folder name>`, plus a short hash of
+    its path relative to `root` when given (folder name shared by several books)."""
+    base = f"local_{folder.name}".replace(" ", "_")
+    if root is None:
+        return base
+    rel = folder.relative_to(root).as_posix()
+    return f"{base}_{hashlib.sha1(rel.encode('utf-8')).hexdigest()[:8]}"
 
 
 def _clean_tag(value: Optional[str]) -> Optional[str]:
@@ -84,8 +96,14 @@ class LocalAudiobookScanner:
             self.logger.error(f"Folder not found: {folder_path}")
             return audiobooks
 
-        for book_dir in self._find_book_dirs(folder_path):
-            audiobook = self._scan_audiobook_folder(book_dir, folder_path)
+        book_dirs = self._find_book_dirs(folder_path)
+        # Two books can share a folder name ("Auteur X/Tome 1", "Auteur Y/Tome 1"):
+        # those get an id that also depends on their path, otherwise they'd
+        # collapse into a single book (and share their reading progress).
+        name_counts = Counter(local_book_id(d) for d in book_dirs)
+        for book_dir in book_dirs:
+            audiobook = self._scan_audiobook_folder(
+                book_dir, folder_path, unique_name=name_counts[local_book_id(book_dir)] == 1)
             if audiobook:
                 audiobooks.append(audiobook)
 
@@ -117,7 +135,8 @@ class LocalAudiobookScanner:
         walk(root)
         return book_dirs
 
-    def _scan_audiobook_folder(self, audiobook_folder: Path, root: Path) -> Optional[Audiobook]:
+    def _scan_audiobook_folder(self, audiobook_folder: Path, root: Path,
+                               unique_name: bool = True) -> Optional[Audiobook]:
         """Scan a single audiobook folder (one that directly contains audio
         files) into an Audiobook, reading real tags/duration/cover art
         instead of guessing from the folder name."""
@@ -156,7 +175,9 @@ class LocalAudiobookScanner:
             parent = audiobook_folder.parent
             author = parent.name if parent != root else "Auteur inconnu"
 
-        audiobook_id = f"local_{audiobook_folder.name}".replace(" ", "_")
+        audiobook_id = local_book_id(audiobook_folder)
+        if not unique_name:
+            audiobook_id = local_book_id(audiobook_folder, root)
 
         chapters = []
         total_duration = 0.0

@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Instantiated by name by the Cast framework (manifest meta-data OPTIONS_PROVIDER_CLASS_NAME),
+# so R8 can't see it's used.
+-keep class com.audook.app.AudookCastOptionsProvider { <init>(); *; }
+# Readable stack traces in crash reports.
+-keepattributes SourceFile,LineNumberTable

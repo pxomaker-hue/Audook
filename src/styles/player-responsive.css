@@ -351,3 +351,104 @@
     height: 30px !important;
   }
 }
+
+/* Phone: the navigation moves to a labelled tab bar at the bottom (thumb
+   zone) instead of a 60px column eating a sixth of the width; the mini
+   player sits just above it. Same tab bar as the full-screen player's. */
+@media (max-width: 600px) {
+  .app,
+  .app.mobile-player-expanded {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto auto;
+    gap: 10px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .app .main-content {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .app .player {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .app .sidebar,
+  .app.mobile-player-expanded .sidebar {
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+    flex-direction: row;
+    padding: 6px 8px;
+  }
+
+  .app.mobile-player-expanded .player {
+    grid-row: 1 / span 2;
+  }
+
+  .app .sidebar .sidebar-header,
+  .app .sidebar .sidebar-spacer {
+    display: none;
+  }
+
+  .app .sidebar .sidebar-nav {
+    flex-direction: row;
+    width: 100%;
+    justify-content: space-around;
+    gap: 0;
+  }
+
+  .app .sidebar .nav-item {
+    width: auto;
+    min-width: 56px;
+    height: 48px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 6px;
+  }
+
+  .app .sidebar .nav-item.active {
+    background-color: transparent;
+    box-shadow: none;
+  }
+
+  .app .sidebar .nav-item.active svg {
+    color: var(--accent-ink);
+    background: var(--primary);
+    border-radius: 999px;
+    padding: 3px 14px;
+    box-sizing: content-box;
+  }
+
+  .app .sidebar .nav-label {
+    display: block;
+  }
+}
+
+.nav-label {
+  display: none;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (max-width: 600px) {
+  .book-card-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .authors-strip {
+    gap: 12px;
+  }
+
+  .author-tile {
+    flex-basis: 88px;
+  }
+
+  .author-tile .author-avatar {
+    width: 64px;
+    height: 64px;
+  }
+}

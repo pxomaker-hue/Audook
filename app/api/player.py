@@ -231,6 +231,8 @@ def get_player_state():
                 'title': book.title,
                 'author': book.author,
                 'narrator': book.narrator,
+                'series': (book.metadata or {}).get('series'),
+                'series_sequence': (book.metadata or {}).get('series_sequence'),
                 'cover_url': public_cover_url(book.id, book.cover),
                 'description': book.description
             } if book else None

@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Play, ArrowLeft, Search, Pencil, Lock, Loader2, CheckCircle2, Sparkles } from 'lucide-react';
+import { Play, Pause, ArrowLeft, Search, Pencil, Lock, Loader2, CheckCircle2, Sparkles } from 'lucide-react';
 import CoverImage from '../components/CoverImage';
 import { useBookDetail } from './bookDetail/useBookDetail';
-import ExpandAction from './bookDetail/ExpandAction';
+import BookActionsMenu from './bookDetail/BookActionsMenu';
 import MatchPanel from './bookDetail/MatchPanel';
 import EditForm from './bookDetail/EditForm';
 import BookmarkList from './bookDetail/BookmarkList';
@@ -11,6 +11,7 @@ import ChapterList from './bookDetail/ChapterList';
 import { BookDetail } from './bookDetail/types';
 import './BookDetailPage.css';
 import RichText from '../components/RichText';
+import GeneratedCover from '../components/GeneratedCover';
 
 const formatDuration = (seconds: number) => {
   const hours = Math.floor(seconds / 3600);
@@ -82,6 +83,10 @@ const BookDetailPage: React.FC = () => {
 
   const cleaning = busy.startingCleanAudio || busy.togglingCleanedAudio || book.noise_reduction_status === 'processing';
   const cleanAudio = describeCleanAudio(book);
+  // This book is the one loaded in the player: the main button pauses/resumes it.
+  const activeHere = detail.activeChapterIndex !== null;
+  const playLabel = detail.isPlaying ? 'Pause'
+    : activeHere || book.progress.percentage > 0 ? 'Reprendre' : 'Lire';
   const hasSeries = Boolean(book.series);
 
   return (
@@ -96,9 +101,10 @@ const BookDetailPage: React.FC = () => {
               coverUrl={book.cover_url}
               alt={book.title}
               style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              fallback={<GeneratedCover title={book.title} author={book.author} />}
             />
           ) : (
-            <div className="bd-cover-placeholder" aria-hidden="true">📚</div>
+            <GeneratedCover title={book.title} author={book.author} />
           )}
         </div>
 
@@ -136,30 +142,40 @@ const BookDetailPage: React.FC = () => {
           )}
 
           <div className="bd-actions">
-            <ExpandAction variant="primary" label="Lire" icon={<Play size={18} />} onClick={() => detail.play()} />
-            <ExpandAction label="Associer" icon={<Search size={16} />} onClick={() => togglePanel('match')} />
-            <ExpandAction label="Modifier" icon={<Pencil size={16} />} onClick={() => togglePanel('edit')} />
-            <ExpandAction
-              variant={book.is_finished ? 'confirmed' : undefined}
-              label={book.is_finished ? 'Lu' : 'Marquer comme lu'}
-              icon={busy.togglingFinished ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />}
-              disabled={busy.togglingFinished}
-              onClick={detail.toggleFinished}
-            />
-            <ExpandAction
-              variant={book.noise_reduction_status === 'done' && book.use_cleaned_audio ? 'confirmed' : undefined}
-              label={cleanAudio.label}
-              title={cleanAudio.title}
-              icon={
-                cleaning ? <Loader2 size={16} className="spin" />
-                : book.noise_reduction_status === 'done' && book.use_cleaned_audio ? <CheckCircle2 size={16} />
-                : <Sparkles size={16} />
-              }
-              disabled={cleaning}
-              // Once cleaned, clicking flips between the cleaned and original
-              // audio instead of re-running the pass - the cleaned files stay
-              // cached, so this is instant either way.
-              onClick={book.noise_reduction_status === 'done' ? detail.toggleUseCleanedAudio : detail.cleanAudio}
+            <button
+              type="button"
+              className={`bd-play-button ${detail.isPlaying ? 'playing' : ''}`}
+              onClick={() => (activeHere ? detail.togglePause() : detail.play())}
+            >
+              {detail.isPlaying ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
+              {playLabel}
+            </button>
+            {book.is_finished && (
+              <span className="bd-finished-badge">
+                <CheckCircle2 size={14} aria-hidden="true" /> Lu
+              </span>
+            )}
+            <BookActionsMenu
+              actions={[
+                { label: 'Associer à une fiche en ligne', icon: <Search size={16} />, onClick: () => togglePanel('match') },
+                { label: 'Modifier les informations', icon: <Pencil size={16} />, onClick: () => togglePanel('edit') },
+                {
+                  label: book.is_finished ? 'Marquer comme non lu' : 'Marquer comme lu',
+                  icon: busy.togglingFinished ? <Loader2 size={16} className="spin" /> : <CheckCircle2 size={16} />,
+                  disabled: busy.togglingFinished,
+                  onClick: detail.toggleFinished,
+                },
+                {
+                  label: cleanAudio.label,
+                  title: cleanAudio.title,
+                  active: book.noise_reduction_status === 'done' && book.use_cleaned_audio,
+                  icon: cleaning ? <Loader2 size={16} className="spin" /> : <Sparkles size={16} />,
+                  disabled: cleaning,
+                  // Once cleaned, this flips between the cleaned and original audio
+                  // instead of re-running the pass (the cleaned files stay cached).
+                  onClick: book.noise_reduction_status === 'done' ? detail.toggleUseCleanedAudio : detail.cleanAudio,
+                },
+              ]}
             />
           </div>
 

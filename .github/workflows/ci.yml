@@ -75,3 +75,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest --console=plain
+      # Release build with R8 (unsigned here: the keystore never leaves Pxo's PCs),
+      # so a shrinking/keep-rule problem fails CI instead of the APK build at home.
+      - name: Build release APK (R8)
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --console=plain

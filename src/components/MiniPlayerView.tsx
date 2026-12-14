@@ -1,9 +1,10 @@
 import SeekBar from './SeekBar';
-import React from 'react';
+import React, { useState } from 'react';
 import { Play, Pause, SkipBack, SkipForward, Rewind, FastForward, Minimize2, Bookmark, Loader2, Check } from 'lucide-react';
 import { usePlayerState, formatTime } from '../hooks/usePlayerState';
 import PlayerMoreMenu from './PlayerMoreMenu';
 import { useCoverBlobUrl } from '../hooks/useCoverBlobUrl';
+import GeneratedCover from './GeneratedCover';
 
 // Rendered in the detached mini-player Electron window (see electron/main.js
 // createMiniWindow, loaded at the '#/mini' hash route). Deliberately shows
@@ -38,6 +39,9 @@ const MiniPlayerView: React.FC = () => {
   } = usePlayerState();
 
   const coverSrc = useCoverBlobUrl(state.currentBook?.id ?? '', state.currentBook?.cover_url);
+  // A cover that fails to load falls back to the generated one.
+  const [failedCover, setFailedCover] = useState<string | null>(null);
+  const showCover = !!coverSrc && coverSrc !== failedCover;
 
   return (
     <div className="mini-player">
@@ -62,10 +66,10 @@ const MiniPlayerView: React.FC = () => {
               style={{ cursor: 'pointer' }}
               title="Voir la page du livre"
             >
-              {coverSrc ? (
-                <img src={coverSrc} alt={state.currentBook.title} />
+              {showCover ? (
+                <img src={coverSrc!} alt={state.currentBook.title} onError={() => setFailedCover(coverSrc)} />
               ) : (
-                <span>📚</span>
+                <GeneratedCover title={state.currentBook.title} compact />
               )}
             </div>
             <div className="mini-player-info">

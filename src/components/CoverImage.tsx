@@ -44,11 +44,24 @@ const CoverImage: React.FC<CoverImageProps> = ({ bookId, coverUrl, alt, classNam
   const imgRef = useRef<HTMLImageElement>(null);
   const near = useNearViewport(imgRef, isCapacitorPlatform && !!coverUrl);
   const src = useCoverBlobUrl(bookId, coverUrl, near);
+  // A cover URL that answers with an error or a non-image: show the fallback
+  // instead of the browser's broken-image box with the alt text in it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (!near) {
     return <img ref={imgRef} src={PLACEHOLDER} alt={alt} className={className} style={style} />;
   }
-  if (!src) return fallback !== undefined ? <>{fallback}</> : null;
-  return <img src={src} alt={alt} className={className} style={style} loading="lazy" decoding="async" />;
+  if (!src || src === failedSrc) return fallback !== undefined ? <>{fallback}</> : null;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      style={style}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailedSrc(src)}
+    />
+  );
 };
 
 export default CoverImage;

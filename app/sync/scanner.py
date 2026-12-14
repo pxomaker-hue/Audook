@@ -8,11 +8,13 @@ from datetime import datetime
 import threading
 import time
 import asyncio
+from pathlib import Path
 
 from app.database import get_session, ServerRepository, BookRepository, BookmarkRepository, ReadingProgressRepository
 from app.database.models import Server, Library, Book, ReadingProgress
 from app.clients import PlexClient, AudiobookshelfClient
 from app.local import LocalClient
+from app.local.scanner import local_book_id
 from app.sync import progress_sync
 from app.utils import logger, online_metadata
 
@@ -132,9 +134,8 @@ class ServerScanner:
 
             # Update server sync time (own session/commit, since `server` may belong to a closed session)
             ServerRepository(session).update_sync_timestamp(server.id)
-            session.close()
-
             logger.info(f"Plex scan complete for server: {server.name}")
+            session.close()
             return True
 
         except Exception as e:
@@ -196,9 +197,8 @@ class ServerScanner:
 
             # Update server sync time (own session/commit, since `server` may belong to a closed session)
             ServerRepository(session).update_sync_timestamp(server.id)
-            session.close()
-
             logger.info(f"Audiobookshelf scan complete for server: {server.name}")
+            session.close()
             return True
 
         except Exception as e:
@@ -319,6 +319,24 @@ class ServerScanner:
 
         return removed
 
+    @staticmethod
+    def _migrate_colliding_local_ids(book_repo, server_id, audiobooks):
+        """Before 1.0.9 a local book's id was only `local_<folder name>`, so two
+        folders with the same name shared one row. They now get distinct ids
+        (see local_book_id): hand the old row, with its progress and bookmarks,
+        to the folder its chapters point to."""
+        for audiobook in audiobooks:
+            legacy_id = local_book_id(audiobook.local_path)
+            if audiobook.id == legacy_id:
+                continue
+            legacy = book_repo.get_by_id(legacy_id)
+            if not legacy or legacy.server_id != server_id or not legacy.chapters:
+                continue
+            first_file = (legacy.chapters[0] or {}).get('audio_file')
+            if first_file and Path(first_file).parent == Path(audiobook.local_path):
+                if book_repo.change_id(legacy_id, audiobook.id):
+                    logger.info(f"Local book id {legacy_id} -> {audiobook.id} (folder name shared by several books)")
+
     def _scan_local(self, server: Server) -> bool:
         """Scan a local audiobook folder"""
         try:
@@ -334,6 +352,8 @@ class ServerScanner:
             session = get_session()
             book_repo = BookRepository(session)
             skipped_duplicates = 0
+
+            self._migrate_colliding_local_ids(book_repo, server.id, audiobooks)
 
             for audiobook in audiobooks:
                 try:
@@ -397,10 +417,11 @@ class ServerScanner:
             if removed_duplicates:
                 logger.info(f"Removed {removed_duplicates} pre-existing local duplicate(s)")
 
+            server_name = server.name
             ServerRepository(session).update_sync_timestamp(server.id)
             session.close()
 
-            logger.info(f"Local scan complete for: {server.name}")
+            logger.info(f"Local scan complete for: {server_name}")
             return True
 
         except Exception as e:
