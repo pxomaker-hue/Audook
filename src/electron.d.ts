@@ -29,7 +29,7 @@ export interface IElectronAPI {
   respondToClose: (action: CloseBehavior, remember: boolean) => void;
   getCloseBehavior: () => Promise<CloseBehavior>;
   setCloseBehavior: (action: CloseBehavior) => void;
-  quitForUpdate: () => void;
+  installUpdate: () => Promise<{ ok?: boolean; error?: string }>;
 }
 
 export type CloseBehavior = 'ask' | 'quit' | 'tray';

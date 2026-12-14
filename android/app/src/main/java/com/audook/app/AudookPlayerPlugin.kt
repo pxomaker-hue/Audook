@@ -2,13 +2,6 @@ package com.audook.app
 
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
-import androidx.core.content.FileProvider
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
-import java.security.MessageDigest
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
@@ -837,66 +830,69 @@ class AudookPlayerPlugin : Plugin() {
     // on their own background thread by default, which was silently
     // swallowed by AudookCastManager's broad try/catch, so scanning/
     // connecting never actually did anything.
-    // Self-update: the URL/SHA-256/size come from the backend's *signed* manifest. The file is
-    // only handed to the system installer if both size and SHA-256 match; Android itself then
-    // refuses it unless it is signed with the same key as the installed app.
+    // Self-update (see AudookUpdater): the URL/SHA-256/size come from the backend's *signed*
+    // manifest. Download and install are two steps so the UI can show progress and then ask
+    // the user to confirm before handing the APK to the system installer.
+    private val updater by lazy { AudookUpdater(context) }
+
     @PluginMethod
-    fun installUpdate(call: PluginCall) {
+    fun getAppVersion(call: PluginCall) {
+        call.resolve(JSObject().put("version", updater.versionName()))
+    }
+
+    @PluginMethod
+    fun downloadUpdate(call: PluginCall) {
         val url = call.getString("url")
         val sha256 = call.getString("sha256")
-        val size = call.getInt("size")?.toLong()
-        if (url == null || sha256 == null || size == null || !url.startsWith("http")) {
+        val size = call.getDouble("size")?.toLong()
+        if (url == null || sha256 == null || size == null || size <= 0 || !url.startsWith("http")) {
             call.reject("url, sha256 and size are required")
-            return
-        }
-        val ctx = context
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
-            ctx.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            call.reject("Autorisez Audook à installer des applications, puis relancez la mise à jour")
             return
         }
         Thread {
             try {
-                val dir = File(ctx.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
-                val apk = File(dir, "Audook-update.apk")
-                val digest = MessageDigest.getInstance("SHA-256")
-                var total = 0L
-                val conn = URL(url).openConnection() as HttpURLConnection
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
-                conn.inputStream.use { input ->
-                    apk.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            total += n
-                            if (total > size) throw IllegalStateException("File larger than expected")
-                            digest.update(buf, 0, n)
-                            out.write(buf, 0, n)
-                        }
-                    }
+                updater.download(url, sha256, size) { received, total ->
+                    notifyListeners("updateProgress", JSObject().put("received", received).put("total", total))
                 }
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (total != size || !actual.equals(sha256, ignoreCase = true)) {
-                    apk.delete()
-                    call.reject("Intégrité du fichier non vérifiée (SHA-256)")
-                    return@Thread
-                }
-                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", apk)
-                val intent = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                ctx.startActivity(intent)
                 call.resolve()
+            } catch (e: AudookUpdater.Cancelled) {
+                call.reject("Téléchargement annulé", "CANCELLED")
             } catch (e: Exception) {
-                Log.e("AudookPlayer", "installUpdate failed", e)
-                call.reject("Téléchargement impossible : " + (e.message ?: "erreur"))
+                Log.e("AudookPlayer", "downloadUpdate failed", e)
+                call.reject(e.message ?: "Téléchargement impossible")
             }
         }.start()
+    }
+
+    @PluginMethod
+    fun cancelUpdateDownload(call: PluginCall) {
+        updater.cancel()
+        call.resolve()
+    }
+
+    // Resolves { result: "launched" } or { result: "permission" } (the "install unknown apps"
+    // screen was opened; the installer then opens by itself when the user comes back).
+    @PluginMethod
+    fun installDownloadedUpdate(call: PluginCall) {
+        val sha256 = call.getString("sha256")
+        if (sha256 == null) {
+            call.reject("sha256 is required")
+            return
+        }
+        try {
+            call.resolve(JSObject().put("result", updater.install(sha256)))
+        } catch (e: Exception) {
+            call.reject(e.message ?: "Installation impossible")
+        }
+    }
+
+    override fun handleOnResume() {
+        super.handleOnResume()
+        try {
+            if (updater.resumePendingInstall()) notifyListeners("updateInstallerLaunched", JSObject())
+        } catch (e: Exception) {
+            Log.e("AudookPlayer", "resumePendingInstall failed", e)
+        }
     }
 
     @PluginMethod

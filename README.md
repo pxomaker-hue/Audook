@@ -235,10 +235,12 @@ Pour obtenir de l'aide, veuillez ouvrir une issue sur le [dépôt GitHub](https:
 
 ## Mises à jour
 
-La version (`package.json`, source unique) s'affiche dans **Paramètres > Mise à jour**. L'application vérifie au démarrage, et à la demande, le dépôt `https://easywork.kairos-app.website/audook/` (modifiable avec `AUDOOK_UPDATE_URL`). Le dépôt contient les installeurs, plus `latest.json` (version, notes, SHA-256 et taille de chaque fichier) et `latest.json.sig` (signature Ed25519 du manifeste). Rien n'est téléchargé ni installé si la signature ou le SHA-256 ne correspondent pas, et l'installation demande toujours une confirmation.
+La version (`package.json`, source unique) s'affiche dans **Paramètres > Mise à jour**. L'application vérifie au démarrage, au retour au premier plan (toutes les 6 h au plus), et à la demande, le dépôt `https://easywork.kairos-app.website/audook/` (modifiable avec `AUDOOK_UPDATE_URL`). Le dépôt contient les installeurs, plus `latest.json` (version, notes, SHA-256 et taille de chaque fichier) et `latest.json.sig` (signature Ed25519 du manifeste). Rien n'est téléchargé ni installé si la signature ou le SHA-256 ne correspondent pas, et l'installation demande toujours une confirmation.
 
-- **Windows** : télécharge, vérifie, lance l'installeur et ferme l'application.
-- **Android** : télécharge l'APK, vérifie, ouvre l'installeur système (à la première fois, autoriser Audook à installer des applications).
+Quand une version plus récente existe, une fenêtre la propose (« Plus tard » la masque 24 h), affiche la progression du téléchargement (annulable), puis demande « Installer maintenant ? ».
+
+- **Windows** : le serveur local télécharge et vérifie l'installeur en tâche de fond ; Electron le lance ensuite détaché (il survit à la fermeture d'Audook) et ferme l'application. Audook ne peut tourner qu'en un seul exemplaire : un second lancement ramène la fenêtre existante.
+- **Android** : télécharge l'APK (reprise après coupure, notification de progression), vérifie, ouvre l'installeur système. Si Audook n'a pas encore le droit d'installer des applications, l'écran de réglage s'ouvre et l'installation reprend seule au retour.
 - **NAS (Docker)** : l'application signale la mise à jour, mais le conteneur se met à jour à la main : sur le NAS, `git pull && docker compose up -d --build` (le dossier de données est un volume, il est conservé).
 
 ### Publier une version

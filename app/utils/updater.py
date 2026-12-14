@@ -112,28 +112,48 @@ def check(platform, current=None):
     }
 
 
-def download(asset, dest_dir=None):
-    """Download `asset` (from check()) and verify size + SHA-256. Returns the file path."""
+class Cancelled(UpdateError):
+    pass
+
+
+def download(asset, dest_dir=None, on_progress=None, cancel_event=None):
+    """Download `asset` (from check()) and verify size + SHA-256. Returns the file path.
+
+    on_progress(received, total) is called as bytes arrive; setting cancel_event
+    (a threading.Event) aborts the download with Cancelled."""
     dest_dir = dest_dir or tempfile.mkdtemp(prefix='audook-update-')
     path = os.path.join(dest_dir, asset['file'])
     digest = hashlib.sha256()
     total = 0
     try:
-        with requests.get(asset['url'], stream=True, timeout=30) as resp:
+        # (connect, read) timeouts: a stalled transfer fails instead of hanging forever.
+        with requests.get(asset['url'], stream=True, timeout=(15, 60)) as resp:
             resp.raise_for_status()
             with open(path, 'wb') as out:
                 for chunk in resp.iter_content(1024 * 256):
+                    if cancel_event is not None and cancel_event.is_set():
+                        raise Cancelled('Téléchargement annulé')
                     total += len(chunk)
                     if total > asset['size']:
                         raise UpdateError('Fichier plus gros que prévu')
                     digest.update(chunk)
                     out.write(chunk)
+                    if on_progress:
+                        on_progress(total, asset['size'])
     except requests.RequestException as e:
+        _remove(path)
         raise UpdateError(f'Téléchargement impossible : {e}')
     except UpdateError:
-        os.remove(path)
+        _remove(path)
         raise
     if total != asset['size'] or digest.hexdigest() != asset['sha256']:
-        os.remove(path)
+        _remove(path)
         raise UpdateError("Intégrité du fichier téléchargé non vérifiée (SHA-256)")
     return path
+
+
+def _remove(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass

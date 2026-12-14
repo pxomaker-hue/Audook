@@ -33,7 +33,11 @@ export interface AudookPlayerPlugin {
   // ballpark rather than reproduce it exactly.
   setCompression(options: { preset: string | null }): Promise<void>;
   // Downloads the APK, checks size + SHA-256 (from the signed manifest) and opens the system installer.
-  installUpdate(options: { url: string; sha256: string; size: number }): Promise<void>;
+  getAppVersion(): Promise<{ version: string }>;
+  // Self-update: download (progress via 'updateProgress'), then install after confirmation.
+  downloadUpdate(options: { url: string; sha256: string; size: number }): Promise<void>;
+  cancelUpdateDownload(): Promise<void>;
+  installDownloadedUpdate(options: { sha256: string }): Promise<{ result: 'launched' | 'permission' }>;
   pause(): Promise<void>;
   resume(): Promise<void>;
   seek(options: { ms: number }): Promise<void>;
@@ -50,6 +54,14 @@ export interface AudookPlayerPlugin {
   // Cycles like desktop's SLEEP_TIMER_STEPS: fades volume out over the last
   // 20s before pausing, then restores it. minutes null/0 cancels.
   setSleepTimer(options: { minutes: number | null }): Promise<void>;
+  addListener(
+    eventName: 'updateProgress',
+    listenerFunc: (data: { received: number; total: number }) => void
+  ): Promise<{ remove: () => void }>;
+  addListener(
+    eventName: 'updateInstallerLaunched',
+    listenerFunc: () => void
+  ): Promise<{ remove: () => void }>;
   addListener(
     eventName: 'positionUpdate',
     listenerFunc: (data: { positionMs: number; durationMs: number }) => void
