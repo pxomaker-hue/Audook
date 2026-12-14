@@ -1,6 +1,6 @@
 # Changelog
 
-## Prochaine version
+## 1.0.8
 - Mises à jour : proposition automatique dans une fenêtre (« Plus tard » = 24 h), progression du téléchargement avec annulation, puis confirmation avant l'installation.
 - Windows : l'installeur téléchargé est enfin lancé (il était tué avec le serveur interne à la fermeture de l'appli) ; Audook ne peut plus être lancé deux fois (un second serveur cassait les deux fenêtres).
 - Android : reprise du téléchargement après une coupure, notification de progression, APK déjà téléchargé réutilisé, installation relancée seule après l'autorisation « sources inconnues ».
