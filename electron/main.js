@@ -18,6 +18,21 @@ const BACKEND_API_BASE = 'http://127.0.0.1:5000/api';
 // Windows media key for "seek", so Next/Previous Track double as that.
 const MEDIA_KEY_SEEK_SECONDS = 30;
 
+// Single instance: a second Audook would start a second backend fighting the
+// first one over port 5000 (and its database), breaking both windows. The
+// second launch just brings the existing window to the front and exits with
+// app.exit() - NOT app.quit(), whose before-quit handler below would shut down
+// the FIRST instance's backend (it targets port 5000, not a PID).
+const gotInstanceLock = app.requestSingleInstanceLock();
+if (!gotInstanceLock) {
+  app.exit(0);
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow && mainWindow.isMinimized()) mainWindow.restore();
+    restoreMainWindow();
+  });
+}
+
 // Packaged apps have no visible console, so console.log/error are otherwise
 // invisible to the user. Mirror backend spawn output and errors to a file
 // under userData so a failure to start can actually be diagnosed.
@@ -406,6 +421,7 @@ function updateTrayMenu() {
 
 // App events
 app.on('ready', () => {
+  if (!gotInstanceLock) return;
   // Frameless window: no native title bar means no native menu bar either;
   // the app has its own custom title bar (see TitleBar.tsx) instead.
   Menu.setApplicationMenu(null);
@@ -521,7 +537,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', (event) => {
-  if (isQuitting) {
+  if (isQuitting || !gotInstanceLock) {
     return;
   }
   event.preventDefault();
@@ -545,7 +561,41 @@ ipcMain.on('app-ready', (event) => {
   });
 });
 
-ipcMain.on('app:quit-for-update', () => app.quit());
+// Update: the backend has downloaded and verified (SHA-256 from the signed
+// manifest) the installer. It is started from HERE, detached, because the
+// backend's whole process tree is force-killed when the app quits: launched
+// by the backend, the installer died with it and the update never happened.
+ipcMain.handle('app:install-update', async () => {
+  if (process.platform !== 'win32') return { error: 'Windows uniquement' };
+  let installer;
+  try {
+    const res = await fetch(`${BACKEND_API_BASE}/update/installer`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { error: data.error || `HTTP ${res.status}` };
+    installer = data.path;
+  } catch (err) {
+    return { error: `Serveur local injoignable : ${err.message}` };
+  }
+  const tmp = path.resolve(require('os').tmpdir()) + path.sep;
+  if (typeof installer !== 'string' || !path.resolve(installer).startsWith(tmp)
+      || !installer.toLowerCase().endsWith('.exe') || !fs.existsSync(installer)) {
+    return { error: 'Installeur introuvable' };
+  }
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(installer, [], { detached: true, stdio: 'ignore', windowsHide: false });
+      child.once('error', reject);
+      child.once('spawn', () => { child.unref(); resolve(); });
+    });
+  } catch (err) {
+    logToFile(`Installer launch failed: ${err}`);
+    return { error: `Impossible de lancer l'installeur : ${err.message}` };
+  }
+  logToFile(`Installer launched: ${installer}`);
+  // Let the IPC reply reach the renderer, then quit so the files can be replaced.
+  setTimeout(() => app.quit(), 500);
+  return { ok: true };
+});
 
 ipcMain.handle('dialog:selectFolder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {

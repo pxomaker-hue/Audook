@@ -2,8 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Expose IPC to renderer process
 contextBridge.exposeInMainWorld('electron', {
-  // Quit so the freshly launched installer can replace the app files
-  quitForUpdate: () => ipcRenderer.send('app:quit-for-update'),
+  // Launch the downloaded, verified installer (detached), then quit so it
+  // can replace the app files. Resolves { ok: true } or { error }.
+  installUpdate: () => ipcRenderer.invoke('app:install-update'),
 
   // App communication
   getAppConfig: () => {

@@ -94,5 +94,44 @@ def test_check_endpoint_reports_failure_as_502(client, monkeypatch):
     assert response.status_code == 502 and "error" in response.get_json()
 
 
-def test_install_endpoint_is_loopback_only(client):
-    assert client.post("/api/update/install", environ_base={"REMOTE_ADDR": "10.0.0.5"}).status_code == 403
+def test_download_endpoints_are_loopback_only(client):
+    remote = {"REMOTE_ADDR": "10.0.0.5"}
+    assert client.post("/api/update/download", environ_base=remote).status_code == 403
+    assert client.get("/api/update/download", environ_base=remote).status_code == 403
+    assert client.delete("/api/update/download", environ_base=remote).status_code == 403
+    assert client.get("/api/update/installer", environ_base=remote).status_code == 403
+
+
+def test_download_reports_progress_and_can_be_cancelled(monkeypatch, tmp_path):
+    import threading
+    data = b"x" * 10
+    asset = {"file": "a.exe", "url": "https://x/a.exe", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    seen = []
+    monkeypatch.setattr(updater.requests, "get", lambda *a, **k: _Resp(data))
+    updater.download(asset, str(tmp_path), on_progress=lambda r, t: seen.append((r, t)))
+    assert seen[-1] == (10, 10)
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(updater.Cancelled):
+        updater.download(asset, str(tmp_path), cancel_event=cancel)
+    assert not (tmp_path / "a.exe").exists()
+
+
+def test_background_download_job_reaches_ready(client, monkeypatch, tmp_path):
+    import time
+    from app.api import updates
+    data = b"installer"
+    asset = {"file": "a.exe", "url": "https://x/a.exe", "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    monkeypatch.setattr(updater, "check", lambda *a, **k: {"available": True, "latest": "9.9.9", "asset": asset})
+    monkeypatch.setattr(updater.requests, "get", lambda *a, **k: _Resp(data))
+    monkeypatch.setattr(updater.tempfile, "mkdtemp", lambda **k: str(tmp_path))
+    monkeypatch.delenv("AUDOOK_HEADLESS", raising=False)  # CI runs headless (NAS mode)
+    assert client.post("/api/update/download").get_json()["state"] in ("downloading", "ready")
+    for _ in range(50):
+        state = client.get("/api/update/download").get_json()
+        if state["state"] != "downloading":
+            break
+        time.sleep(0.05)
+    assert state["state"] == "ready" and state["received"] == len(data)
+    assert client.delete("/api/update/download").get_json()["state"] == "idle"
+    updates._job.reset()
