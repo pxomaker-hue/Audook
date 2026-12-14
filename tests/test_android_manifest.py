@@ -26,6 +26,8 @@ def test_sleep_timer_over_event_sends_a_real_null():
 
 def test_update_install_permission_and_plugin_method():
     assert "android.permission.REQUEST_INSTALL_PACKAGES" in MANIFEST
-    plugin = (Path(__file__).resolve().parent.parent
-              / "android/app/src/main/java/com/audook/app/AudookPlayerPlugin.kt").read_text(encoding="utf-8")
-    assert "fun installUpdate" in plugin and "MessageDigest.getInstance(\"SHA-256\")" in plugin
+    src = Path(__file__).resolve().parent.parent / "android/app/src/main/java/com/audook/app"
+    plugin = (src / "AudookPlayerPlugin.kt").read_text(encoding="utf-8")
+    updater = (src / "AudookUpdater.kt").read_text(encoding="utf-8")
+    assert "fun downloadUpdate" in plugin and "fun installDownloadedUpdate" in plugin
+    assert "MessageDigest.getInstance(\"SHA-256\")" in updater
