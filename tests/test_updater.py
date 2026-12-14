@@ -125,6 +125,7 @@ def test_background_download_job_reaches_ready(client, monkeypatch, tmp_path):
     monkeypatch.setattr(updater, "check", lambda *a, **k: {"available": True, "latest": "9.9.9", "asset": asset})
     monkeypatch.setattr(updater.requests, "get", lambda *a, **k: _Resp(data))
     monkeypatch.setattr(updater.tempfile, "mkdtemp", lambda **k: str(tmp_path))
+    monkeypatch.delenv("AUDOOK_HEADLESS", raising=False)  # CI runs headless (NAS mode)
     assert client.post("/api/update/download").get_json()["state"] in ("downloading", "ready")
     for _ in range(50):
         state = client.get("/api/update/download").get_json()
