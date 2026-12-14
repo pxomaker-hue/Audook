@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import axios from 'axios';
 import AuthorPhoto from '../components/AuthorPhoto';
+import { avatarStyle, initials } from '../authorAvatar';
 import { getApiBase } from '../config';
 
 interface Book {
@@ -10,16 +11,6 @@ interface Book {
   author: string;
   author_photo: string | null;
 }
-
-const AVATAR_COLORS = ['#ffc629', '#17161b', '#c3c2c9', '#f4f4f2'];
-
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(p => p[0]?.toUpperCase())
-    .join('');
 
 const ExplorePage: React.FC = () => {
   const [books, setBooks] = useState<Book[]>([]);
@@ -101,7 +92,7 @@ const ExplorePage: React.FC = () => {
             >
               <div
                 className="author-avatar"
-                style={{ backgroundColor: photo ? undefined : AVATAR_COLORS[i % AVATAR_COLORS.length] }}
+                style={photo ? undefined : avatarStyle(i)}
               >
                 {photo ? <AuthorPhoto src={photo} alt={author} /> : (initials(author) || '?')}
               </div>

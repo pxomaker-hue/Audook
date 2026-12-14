@@ -418,6 +418,23 @@ class BookRepository(BaseRepository):
         self.session.commit()
 
 
+    def change_id(self, old_id: str, new_id: str) -> bool:
+        """Give a book a new id, carrying its progress, history, bookmarks and
+        collection memberships over. No commit (caller's transaction)."""
+        if old_id == new_id or not self.get_by_id(old_id) or self.get_by_id(new_id):
+            return False
+        for model in (ReadingProgress, ReadingHistory, Bookmark):
+            self.session.query(model).filter_by(book_id=old_id).update(
+                {'book_id': new_id}, synchronize_session=False)
+        self.session.query(Book).filter_by(id=old_id).update({'id': new_id}, synchronize_session=False)
+        for collection in self.session.query(Collection).all():
+            if old_id in (collection.book_ids or []):
+                collection.book_ids = [new_id if b == old_id else b for b in collection.book_ids]
+        self.session.flush()
+        self.session.expire_all()
+        return True
+
+
 class ReadingProgressRepository(BaseRepository):
     """Operations on ReadingProgress model"""
 

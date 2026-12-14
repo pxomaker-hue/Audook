@@ -89,8 +89,6 @@ const iconButtonStyle: React.CSSProperties = {
 
 const SettingsPage: React.FC = () => {
   const [theme, setTheme] = useState<ThemePreference>(getThemePreference());
-  const [volume, setVolume] = useState(80);
-  const [autoSync, setAutoSync] = useState(true);
   const [closeBehavior, setCloseBehaviorState] = useState<CloseBehavior>('ask');
 
   const [servers, setServers] = useState<ServerEntry[]>([]);
@@ -139,12 +137,6 @@ const SettingsPage: React.FC = () => {
   const handleCloseBehaviorChange = (value: CloseBehavior) => {
     setCloseBehaviorState(value);
     window.electron?.setCloseBehavior(value);
-  };
-
-  const handleSave = () => {
-    localStorage.setItem('volume', volume.toString());
-    localStorage.setItem('autoSync', autoSync.toString());
-    alert('Paramètres sauvegardés');
   };
 
   const resetForm = () => {
@@ -328,9 +320,11 @@ const SettingsPage: React.FC = () => {
       </div>
 
       <div style={{ ...cardStyle, marginTop: 0 }}>
-        <div style={{ marginBottom: '25px' }}>
-          <label style={labelStyle}>Thème</label>
+        <div>
+          <label style={labelStyle} htmlFor="settings-theme">Thème</label>
           <select
+            id="settings-theme"
+            className="settings-select"
             value={theme}
             onChange={(e) => {
               const next = e.target.value as ThemePreference;
@@ -344,48 +338,15 @@ const SettingsPage: React.FC = () => {
             <option value="auto">Auto</option>
           </select>
         </div>
-
-        <div style={{ marginBottom: '25px' }}>
-          <label style={labelStyle}>Volume par défaut</label>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={volume}
-            onChange={(e) => setVolume(parseInt(e.target.value))}
-            style={{ width: '100%', cursor: 'pointer' }}
-          />
-          <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '8px' }}>
-            {volume}%
-          </p>
-        </div>
-
-        <div style={{ marginBottom: '25px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <input
-            type="checkbox"
-            id="autoSync"
-            checked={autoSync}
-            onChange={(e) => setAutoSync(e.target.checked)}
-            style={{ cursor: 'pointer', width: '18px', height: '18px' }}
-          />
-          <label
-            htmlFor="autoSync"
-            style={{ color: 'var(--text-primary)', cursor: 'pointer', flex: 1 }}
-          >
-            Synchronisation automatique
-          </label>
-        </div>
-
-        <button className="cta-button" onClick={handleSave} style={buttonStyle}>
-          Enregistrer les paramètres
-        </button>
       </div>
 
       {window.electron && (
         <div style={cardStyle}>
-          <h2 style={{ color: 'var(--primary)', marginBottom: '15px' }}>Fermeture de l'application</h2>
-          <label style={labelStyle}>Quand je clique sur fermer</label>
+          <h2 style={{ color: 'var(--text-primary)', marginBottom: '15px' }}>Fermeture de l'application</h2>
+          <label style={labelStyle} htmlFor="settings-close">Quand je clique sur fermer</label>
           <select
+            id="settings-close"
+            className="settings-select"
             value={closeBehavior}
             onChange={(e) => handleCloseBehaviorChange(e.target.value as CloseBehavior)}
             style={inputStyle}
@@ -398,9 +359,9 @@ const SettingsPage: React.FC = () => {
       )}
 
       <div style={cardStyle}>
-        <h2 style={{ color: 'var(--primary)', marginBottom: '15px' }}>Connexion au backend</h2>
+        <h2 style={{ color: 'var(--text-primary)', marginBottom: '15px' }}>Serveur Audook (NAS)</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '15px' }}>
-          Adresse du serveur Audook auquel se connecter. Utile pour pointer cette instance vers un backend hébergé sur votre NAS (ex: <code>http://192.168.1.50:5000/api</code>).
+          Adresse du serveur Audook utilisé par l'appli, par exemple celui de votre NAS : <code>http://192.168.1.50:5000/api</code>.
         </p>
         <label style={labelStyle}>Serveur</label>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -428,16 +389,16 @@ const SettingsPage: React.FC = () => {
           style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
         />
         <p style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '8px' }}>
-          À renseigner seulement si le backend a été lancé avec la variable <code>AUDOOK_API_TOKEN</code> ; enregistré avec l'adresse ci-dessus.
+          Seulement si le serveur a été lancé avec la variable <code>AUDOOK_API_TOKEN</code>. Enregistré avec l'adresse, par le bouton Enregistrer ci-dessus.
         </p>
         {serverUrlSaved && (
-          <p style={{ color: 'var(--primary)', fontSize: '12px', marginTop: '10px' }}>Adresse enregistrée.</p>
+          <p role="status" style={{ color: 'var(--text-secondary)', fontSize: '12px', marginTop: '10px' }}>✓ Adresse enregistrée.</p>
         )}
       </div>
 
       <div style={cardStyle}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ color: 'var(--primary)', margin: 0 }}>Serveurs</h2>
+          <h2 style={{ color: 'var(--text-primary)', margin: 0 }}>Serveurs</h2>
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               onClick={handleSyncAll}
@@ -474,6 +435,7 @@ const SettingsPage: React.FC = () => {
             <div style={{ marginBottom: '15px' }}>
               <label style={labelStyle}>Type de serveur</label>
               <select
+                className="settings-select"
                 value={formType}
                 onChange={(e) => {
                   setFormType(e.target.value as ServerType);
@@ -591,7 +553,7 @@ const SettingsPage: React.FC = () => {
                   <div>
                     <div style={{ color: 'var(--text-primary)', fontWeight: 600 }}>
                       {server.name}{' '}
-                      <span style={{ color: 'var(--primary)', fontSize: '12px', fontWeight: 400 }}>
+                      <span style={{ color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 400 }}>
                         ({TYPE_LABELS[server.type]})
                       </span>
                       {server.hidden && (
@@ -601,7 +563,7 @@ const SettingsPage: React.FC = () => {
                     <div style={{ color: 'var(--text-secondary)', fontSize: '12px' }}>
                       {server.use_remote && server.remote_url ? server.remote_url : server.url}
                       {server.use_remote && server.remote_url && (
-                        <span style={{ color: 'var(--primary)', fontWeight: 600 }}> (distant)</span>
+                        <span style={{ color: 'var(--text-secondary)', fontWeight: 600 }}> (distant)</span>
                       )}
                     </div>
                     <div style={{ color: 'var(--text-secondary)', fontSize: '11px' }}>
@@ -697,7 +659,7 @@ const SettingsPage: React.FC = () => {
       <EqualizerSettings />
 
       <div style={cardStyle}>
-        <h2 style={{ color: 'var(--primary)', marginBottom: '15px' }}>Maintenance</h2>
+        <h2 style={{ color: 'var(--text-primary)', marginBottom: '15px' }}>Maintenance</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '15px' }}>
           Retire tous les livres de la section "Reprendre l'écoute" en réinitialisant leur progression de lecture.
         </p>
@@ -727,7 +689,7 @@ const SettingsPage: React.FC = () => {
       <UpdateCard style={cardStyle} />
 
       <div style={cardStyle}>
-        <h2 style={{ color: 'var(--primary)', marginBottom: '15px' }}>À propos</h2>
+        <h2 style={{ color: 'var(--text-primary)', marginBottom: '15px' }}>À propos</h2>
         <p style={{ color: 'var(--text-secondary)', marginBottom: '8px' }}>
           <strong>Audook</strong>{process.env.REACT_APP_VERSION ? ` v${process.env.REACT_APP_VERSION}` : ''}
         </p>

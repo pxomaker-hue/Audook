@@ -24,6 +24,8 @@
   color: var(--accent-ink);
   flex-shrink: 0;
   overflow: hidden;
+  /* Keeps the black avatar visible on the dark theme's near-black background. */
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 
 .author-avatar img {

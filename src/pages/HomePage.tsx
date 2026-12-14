@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, Play, RefreshCw, User, X, Bookmark, ChevronDown, Check } from 'lucide-react';
 import axios from 'axios';
 import AuthorPhoto from '../components/AuthorPhoto';
+import { avatarStyle, initials } from '../authorAvatar';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { getApiBase } from '../config';
 import CoverImage from '../components/CoverImage';
@@ -61,16 +62,6 @@ const SOURCE_LABELS: Record<string, string> = {
   plex: 'Plex',
   local: 'Local'
 };
-
-const AVATAR_COLORS = ['#ffc629', '#17161b', '#c3c2c9', '#f4f4f2'];
-
-const initials = (name: string) =>
-  name
-    .split(' ')
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(p => p[0]?.toUpperCase())
-    .join('');
 
 const formatDuration = (seconds: number) => {
   if (!seconds) return '--';
@@ -511,7 +502,7 @@ const HomePage: React.FC = () => {
                   >
                     <div
                       className="author-avatar"
-                      style={{ backgroundColor: photo ? undefined : AVATAR_COLORS[i % AVATAR_COLORS.length] }}
+                      style={photo ? undefined : avatarStyle(i)}
                     >
                       {photo ? <AuthorPhoto src={photo} alt={author} /> : (initials(author) || '?')}
                     </div>
